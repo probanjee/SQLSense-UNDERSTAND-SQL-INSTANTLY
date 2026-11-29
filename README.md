@@ -58,6 +58,81 @@ SQL learners often need to understand unfamiliar queries without creating sample
 └── README.md
 ```
 
+## Database architecture & flow
+
+SQLSense uses **MongoDB Atlas** with **Mongoose** (`sqlsense-ui/src/lib/db/mongoose.ts`) for user accounts and saved query history, while keeping all SQL parsing strictly client-side in the browser.
+
+### Connection lifecycle
+
+- `connectToDatabase()` maintains a process-level connection cache on `globalThis.__mongooseCache` (`{ conn, promise }`) with `bufferCommands: false` so Next.js hot reloads and Vercel serverless invocations reuse a single pool.
+- `isMongoConfigured()` validates that `MONGODB_URI` is set with a `mongodb://` or `mongodb+srv://` scheme at request time rather than module import time, so static builds succeed without live database credentials. Failed connection promises clear the cache to allow clean retries.
+
+### Collections & schemas
+
+```mermaid
+erDiagram
+  USER ||--o{ SAVED_QUERY : owns
+
+  USER {
+    ObjectId _id PK
+    string email UK "required, lowercase, max 254"
+    string fullName "required, max 100"
+    string passwordHash "optional bcryptjs hash (12 rounds)"
+    string githubId UK "optional, sparse unique"
+    string googleId UK "optional, sparse unique"
+    string avatarUrl "optional"
+    Date createdAt
+    Date updatedAt
+  }
+
+  SAVED_QUERY {
+    ObjectId _id PK
+    ObjectId userId FK "indexed, ref User"
+    string queryText "required, max 5000"
+    string explanation "required, max 20000"
+    string complexity "Simple | Intermediate | Advanced"
+    array optimizationTips "default empty list"
+    Date createdAt "indexed with userId (-1)"
+  }
+```
+
+- **`User` (`sqlsense-ui/src/models/User.ts`):** Stores credentials users and OAuth users in one unified collection. `githubId` and `googleId` use sparse unique indexes so email/password accounts don't collide when those fields are unset.
+- **`SavedQuery` (`sqlsense-ui/src/models/SavedQuery.ts`):** Stores explained queries per user with a compound index `{ userId: 1, createdAt: -1 }` for descending history/dashboard lookups.
+
+### System & data flow
+
+```mermaid
+flowchart LR
+  Browser["Browser UI (Workbench / Dashboard / History)"]
+  Parser["Client AST Engine (node-sql-parser)"]
+  AuthAPI["Next.js Auth API (/api/auth/*)"]
+  OAuth["GitHub & Google OAuth 2.0 (PKCE)"]
+  QueryAPI["Next.js Queries API (/api/queries/*)"]
+  Mongo[("MongoDB Atlas (User & SavedQuery)")]
+
+  Browser -->|"SELECT query"| Parser
+  Parser -->|"Explanation, clauses, visual flow"| Browser
+
+  Browser -->|"Sign up / Sign in / Sign out"| AuthAPI
+  Browser -->|"OAuth start & callback"| AuthAPI
+  AuthAPI <-->|"PKCE + state + verified profile"| OAuth
+  AuthAPI <-->|"Read / upsert User"| Mongo
+  AuthAPI -->|"HttpOnly JWT (sqlsense_session)"| Browser
+
+  Browser -->|"GET / POST / DELETE + cookie"| QueryAPI
+  QueryAPI <-->|"Scoped by session.id"| Mongo
+```
+
+1. **SQL Analysis (Browser only):** User SQL entered in the editor (`SqlCodeEditor`) is parsed locally by `analyzeSql` (`node-sql-parser`). No user SQL is ever sent to a database for execution; MongoDB is only touched if a signed-in user clicks **Save**.
+2. **Authentication & OAuth (`/api/auth/*`):**
+   - **Email & password:** `POST /api/auth/sign-up` and `POST /api/auth/sign-in` validate payloads with Zod, hash/verify passwords with `bcryptjs` against `UserModel`, and issue a 7-day `HS256` JWT (`jose`) in the `HttpOnly`, `SameSite=Lax` cookie `sqlsense_session`.
+   - **GitHub & Google OAuth:** `GET /api/auth/oauth/[provider]` stores a signed 10-minute `sqlsense_oauth_state` cookie containing a random CSRF `state` and PKCE `code_verifier` (`S256`). On return to `GET /api/auth/callback/[provider]`, the server verifies `state` via `crypto.timingSafeEqual`, exchanges the authorization code, requires a verified email from GitHub (`/user` + `/user/emails`) or Google (`userinfo`), links/creates the `User` document, sets `sqlsense_session`, and redirects to `/dashboard`.
+3. **Saved Query Persistence (`/api/queries` & `/api/queries/[id]`):**
+   - Every handler authenticates the `sqlsense_session` cookie via `getRequestSession()` before touching MongoDB (`401` if missing/invalid).
+   - `GET /api/queries` returns queries matching `{ userId: session.id }` sorted newest-first for `/dashboard` and `/history`.
+   - `POST /api/queries` validates payloads with `savedQuerySchema` (Zod) and writes `{ userId: session.id, ... }` into `SavedQueryModel`.
+   - `DELETE /api/queries/[id]` validates the 24-character MongoDB ObjectId (`savedQueryIdSchema`) and runs `findOneAndDelete({ _id, userId: session.id })` so users can only delete their own queries.
+
 ## Local setup
 
 Prerequisites: Node.js 20+, pnpm 10+, Git, and a free MongoDB Atlas cluster.
