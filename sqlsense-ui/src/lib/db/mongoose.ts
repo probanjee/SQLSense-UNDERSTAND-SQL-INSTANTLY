@@ -24,11 +24,15 @@ export class DatabaseConfigError extends Error {
   }
 }
 
-/** Returns true when MONGODB_URI is set to a non-placeholder connection string. */
+/** Returns true when MONGODB_URI is set to a valid non-placeholder MongoDB connection string. */
 export function isMongoConfigured(): boolean {
   const uri = process.env.MONGODB_URI?.trim() || "";
   return Boolean(
-    uri && !uri.includes("<username>") && !uri.includes("<cluster>"),
+    uri &&
+      (uri.startsWith("mongodb://") || uri.startsWith("mongodb+srv://")) &&
+      !uri.includes("<username>") &&
+      !uri.includes("<cluster>") &&
+      !uri.includes("<db_password>"),
   );
 }
 
