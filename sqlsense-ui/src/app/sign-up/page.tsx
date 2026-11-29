@@ -4,8 +4,8 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Layout from "@/components/Layout";
-import { supabase } from "@/lib/supabase/client";
 import { useAuth } from "@/features/auth/AuthContext";
+import { OAuthButtons } from "@/features/auth/OAuthButtons";
 import {
   getFirstValidationMessage,
   getSafeAuthErrorMessage,
@@ -20,7 +20,7 @@ export default function SignUp() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [terms, setTerms] = useState(false);
   const [loading, setLoading] = useState(false);
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, refreshSession } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -46,32 +46,31 @@ export default function SignUp() {
 
     setLoading(true);
     try {
-      const { data, error } = await supabase.auth.signUp({
-        email: validated.data.email,
-        password: validated.data.password,
-        options: {
-          data: {
-            full_name: validated.data.fullName,
-          },
-        },
+      const response = await fetch("/api/auth/sign-up", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: validated.data.fullName,
+          email: validated.data.email,
+          password: validated.data.password,
+        }),
       });
 
-      if (error) {
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+
+      if (!response.ok) {
         toast.error(
-          getSafeAuthErrorMessage(
-            error,
-            "Unable to create the account. Please try again.",
-          ),
+          body.error || "Unable to create the account. Please try again.",
         );
-      } else {
-        if (data.session === null) {
-          toast.success("Registration successful! Please check your email to verify your account.");
-          router.push("/sign-in");
-        } else {
-          toast.success("Account created successfully!");
-          router.push("/dashboard");
-        }
+        return;
       }
+
+      await refreshSession();
+      toast.success("Account created successfully!");
+      router.push("/dashboard");
     } catch (error: unknown) {
       toast.error(
         getSafeAuthErrorMessage(
@@ -81,25 +80,6 @@ export default function SignUp() {
       );
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleSocialSignUp = async (provider: "github" | "google") => {
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider,
-        options: {
-          redirectTo: `${window.location.origin}/dashboard`,
-        },
-      });
-      if (error) throw error;
-    } catch (error: unknown) {
-      toast.error(
-        getSafeAuthErrorMessage(
-          error,
-          `Unable to sign up with ${provider}. Please try again.`,
-        ),
-      );
     }
   };
 
@@ -264,42 +244,7 @@ export default function SignUp() {
               </div>
 
               {/* Social Sign Up */}
-              <div className="space-y-3">
-                <button
-                  suppressHydrationWarning
-                  onClick={() => handleSocialSignUp("github")}
-                  className="border-4 border-black bg-white text-black font-bold uppercase text-sm px-6 py-3 w-full transition-transform duration-150 ease-out cursor-pointer"
-                  style={{ boxShadow: "8px 8px 0px #111111" }}
-                  onMouseEnter={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "4px 4px 0px #111111";
-                  }}
-                  onMouseLeave={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "8px 8px 0px #111111";
-                  }}
-                >
-                  SIGN UP WITH GITHUB
-                </button>
-                {/* Google sign-up temporarily disabled
-                <button
-                  suppressHydrationWarning
-                  onClick={() => handleSocialSignUp("google")}
-                  className="border-4 border-black bg-white text-black font-bold uppercase text-sm px-6 py-3 w-full transition-transform duration-150 ease-out cursor-pointer"
-                  style={{ boxShadow: "8px 8px 0px #111111" }}
-                  onMouseEnter={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "4px 4px 0px #111111";
-                  }}
-                  onMouseLeave={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "8px 8px 0px #111111";
-                  }}
-                >
-                  SIGN UP WITH GOOGLE
-                </button>
-                */}
-              </div>
+              <OAuthButtons mode="sign-up" disabled={loading} />
 
               {/* Sign In Link */}
               <p className="text-center text-sm mt-6">

@@ -1,0 +1,61 @@
+import mongoose from "mongoose";
+
+interface MongooseCache {
+  conn: typeof mongoose | null;
+  promise: Promise<typeof mongoose> | null;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __mongooseCache: MongooseCache | undefined;
+}
+
+const cache: MongooseCache = globalThis.__mongooseCache ?? {
+  conn: null,
+  promise: null,
+};
+globalThis.__mongooseCache = cache;
+
+/** Error thrown when MongoDB connection configuration is missing or still a placeholder. */
+export class DatabaseConfigError extends Error {
+  constructor(message = "MONGODB_URI is not configured.") {
+    super(message);
+    this.name = "DatabaseConfigError";
+  }
+}
+
+/** Returns true when MONGODB_URI is set to a non-placeholder connection string. */
+export function isMongoConfigured(): boolean {
+  const uri = process.env.MONGODB_URI?.trim() || "";
+  return Boolean(
+    uri && !uri.includes("<username>") && !uri.includes("<cluster>"),
+  );
+}
+
+/**
+ * Connects to MongoDB using a cached Mongoose connection for serverless reuse.
+ */
+export async function connectToDatabase(): Promise<typeof mongoose> {
+  const uri = process.env.MONGODB_URI?.trim() || "";
+  if (!isMongoConfigured()) {
+    throw new DatabaseConfigError();
+  }
+
+  if (cache.conn) {
+    return cache.conn;
+  }
+
+  if (!cache.promise) {
+    cache.promise = mongoose
+      .connect(uri, {
+        bufferCommands: false,
+      })
+      .catch(error => {
+        cache.promise = null;
+        throw error;
+      });
+  }
+
+  cache.conn = await cache.promise;
+  return cache.conn;
+}

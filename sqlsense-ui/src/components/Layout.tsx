@@ -67,7 +67,7 @@ export default function Layout({ children, currentPage }: LayoutProps) {
           {user ? (
             <div className="hidden md:flex items-center gap-4">
               <span className="text-xs font-mono font-semibold text-muted-foreground border-2 border-black px-2 py-1 bg-gray-100">
-                {user.email}
+                {user.email || user.fullName}
               </span>
               <button
                 onClick={() => signOut()}
@@ -142,7 +142,7 @@ export default function Layout({ children, currentPage }: LayoutProps) {
               {user ? (
                 <div className="flex flex-col gap-2 pt-2 border-t-2 border-gray-200">
                   <span className="block px-4 py-2 text-xs font-mono font-semibold text-muted-foreground break-all">
-                    Logged in: {user.email}
+                    Logged in: {user.email || user.fullName}
                   </span>
                   <button
                     onClick={() => {

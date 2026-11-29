@@ -4,8 +4,9 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Layout from "@/components/Layout";
-import { supabase } from "@/lib/supabase/client";
 import { useAuth } from "@/features/auth/AuthContext";
+import { OAuthButtons } from "@/features/auth/OAuthButtons";
+import { getOAuthErrorMessage } from "@/features/auth/oauthClient";
 import {
   getFirstValidationMessage,
   getSafeAuthErrorMessage,
@@ -17,7 +18,7 @@ export default function SignIn() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, refreshSession } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -25,6 +26,19 @@ export default function SignIn() {
       router.push("/dashboard");
     }
   }, [user, authLoading, router]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const oauthError = params.get("oauth_error");
+    const message = getOAuthErrorMessage(oauthError);
+    if (message) {
+      toast.error(message);
+      params.delete("oauth_error");
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}`;
+      window.history.replaceState(window.history.state, "", nextUrl);
+    }
+  }, []);
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,44 +51,33 @@ export default function SignIn() {
 
     setLoading(true);
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: validated.data.email,
-        password: validated.data.password,
+      const response = await fetch("/api/auth/sign-in", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(validated.data),
       });
 
-      if (error) {
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+
+      if (!response.ok) {
         toast.error(
-          getSafeAuthErrorMessage(error, "Unable to sign in. Please try again."),
+          body.error || "Unable to sign in. Please try again.",
         );
-      } else {
-        toast.success("Successfully signed in!");
-        router.push("/dashboard");
+        return;
       }
+
+      await refreshSession();
+      toast.success("Successfully signed in!");
+      router.push("/dashboard");
     } catch (error: unknown) {
       toast.error(
         getSafeAuthErrorMessage(error, "Unable to sign in. Please try again."),
       );
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleSocialSignIn = async (provider: "github" | "google") => {
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider,
-        options: {
-          redirectTo: `${window.location.origin}/dashboard`,
-        },
-      });
-      if (error) throw error;
-    } catch (error: unknown) {
-      toast.error(
-        getSafeAuthErrorMessage(
-          error,
-          `Unable to sign in with ${provider}. Please try again.`,
-        ),
-      );
     }
   };
 
@@ -173,42 +176,7 @@ export default function SignIn() {
               </div>
 
               {/* Social Sign In */}
-              <div className="space-y-3">
-                <button
-                  suppressHydrationWarning
-                  onClick={() => handleSocialSignIn("github")}
-                  className="border-4 border-black bg-white text-black font-bold uppercase text-sm px-6 py-3 w-full transition-transform duration-150 ease-out cursor-pointer"
-                  style={{ boxShadow: "8px 8px 0px #111111" }}
-                  onMouseEnter={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "4px 4px 0px #111111";
-                  }}
-                  onMouseLeave={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "8px 8px 0px #111111";
-                  }}
-                >
-                  SIGN IN WITH GITHUB
-                </button>
-                {/* Google sign-in temporarily disabled
-                <button
-                  suppressHydrationWarning
-                  onClick={() => handleSocialSignIn("google")}
-                  className="border-4 border-black bg-white text-black font-bold uppercase text-sm px-6 py-3 w-full transition-transform duration-150 ease-out cursor-pointer"
-                  style={{ boxShadow: "8px 8px 0px #111111" }}
-                  onMouseEnter={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "4px 4px 0px #111111";
-                  }}
-                  onMouseLeave={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "8px 8px 0px #111111";
-                  }}
-                >
-                  SIGN IN WITH GOOGLE
-                </button>
-                */}
-              </div>
+              <OAuthButtons mode="sign-in" disabled={loading} />
 
               {/* Sign Up Link */}
               <p className="text-center text-sm mt-6">

@@ -11,4 +11,7 @@ export const savedQuerySchema = z.object({
   optimization_tips: z.array(z.string().trim().min(1).max(500)).max(25),
 }).strict();
 
-export const savedQueryIdSchema = z.string().uuid("Invalid saved query ID");
+export const savedQueryIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-f\d]{24}$/i, "Invalid saved query ID");
