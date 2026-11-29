@@ -1,20 +1,16 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { savedQuerySchema } from "./validation";
 import { fetchSavedQueries, saveQuery, deleteSavedQuery } from "./historyService";
-import { supabase } from "@/lib/supabase/client";
-
-// Mock Supabase client
-vi.mock("@/lib/supabase/client", () => {
-  const mockFrom = vi.fn();
-  return {
-    supabase: {
-      from: mockFrom,
-    },
-  };
-});
 
 describe("Query History and Validation", () => {
+  const fetchMock = vi.fn();
+
   beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
     vi.resetAllMocks();
   });
 
@@ -56,12 +52,12 @@ describe("Query History and Validation", () => {
     });
   });
 
-  describe("History Service Database Operations", () => {
+  describe("History Service API Operations", () => {
     it("should fetch saved queries correctly", async () => {
       const mockQueries = [
         {
-          id: "1",
-          user_id: "u1",
+          id: "507f1f77bcf86cd799439011",
+          user_id: "507f1f77bcf86cd799439012",
           query_text: "SELECT * FROM users",
           explanation: "Retrieves all users",
           complexity: "SIMPLE",
@@ -70,17 +66,17 @@ describe("Query History and Validation", () => {
         },
       ];
 
-      const mockChain = {
-        select: vi.fn().mockReturnThis(),
-        order: vi.fn().mockResolvedValue({ data: mockQueries, error: null }),
-      };
-
-      (supabase.from as any).mockReturnValue(mockChain);
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => ({ queries: mockQueries }),
+      });
 
       const result = await fetchSavedQueries();
-      expect(supabase.from).toHaveBeenCalledWith("saved_queries");
-      expect(mockChain.select).toHaveBeenCalledWith("*");
-      expect(mockChain.order).toHaveBeenCalledWith("created_at", { ascending: false });
+      expect(fetchMock).toHaveBeenCalledWith("/api/queries", {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
       expect(result).toEqual(mockQueries);
     });
 
@@ -93,29 +89,26 @@ describe("Query History and Validation", () => {
       };
 
       const mockSaved = {
-        id: "2",
-        user_id: "u1",
+        id: "507f1f77bcf86cd799439013",
+        user_id: "507f1f77bcf86cd799439012",
         ...payload,
         created_at: "2026-06-21T12:05:00Z",
       };
 
-      const mockChain = {
-        insert: vi.fn().mockReturnThis(),
-        select: vi.fn().mockResolvedValue({ data: [mockSaved], error: null }),
-      };
-
-      (supabase.from as any).mockReturnValue(mockChain);
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => ({ query: mockSaved }),
+      });
 
       const result = await saveQuery(payload);
-      expect(supabase.from).toHaveBeenCalledWith("saved_queries");
-      expect(mockChain.insert).toHaveBeenCalledWith([
-        {
-          query_text: payload.query_text,
-          explanation: payload.explanation,
-          complexity: "Simple",
-          optimization_tips: payload.optimization_tips,
+      expect(fetchMock).toHaveBeenCalledWith("/api/queries", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
         },
-      ]);
+        body: JSON.stringify(payload),
+      });
       expect(result).toEqual(mockSaved);
     });
 
@@ -128,27 +121,28 @@ describe("Query History and Validation", () => {
       };
 
       await expect(saveQuery(invalidPayload)).rejects.toThrow("Validation Error");
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it("should delete query by ID", async () => {
-      const mockChain = {
-        delete: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockResolvedValue({ error: null }),
-      };
+    it("should delete query by MongoDB ObjectId", async () => {
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => ({ ok: true }),
+      });
 
-      (supabase.from as any).mockReturnValue(mockChain);
-
-      const queryId = "123e4567-e89b-12d3-a456-426614174000";
+      const queryId = "507f1f77bcf86cd799439011";
       await deleteSavedQuery(queryId);
-      expect(supabase.from).toHaveBeenCalledWith("saved_queries");
-      expect(mockChain.delete).toHaveBeenCalled();
-      expect(mockChain.eq).toHaveBeenCalledWith("id", queryId);
+      expect(fetchMock).toHaveBeenCalledWith(`/api/queries/${queryId}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
     });
 
     it("should reject an invalid query ID before deletion", async () => {
-      await expect(deleteSavedQuery("not-a-uuid")).rejects.toThrow(
+      await expect(deleteSavedQuery("not-an-object-id")).rejects.toThrow(
         "Invalid saved query ID",
       );
+      expect(fetchMock).not.toHaveBeenCalled();
     });
   });
 });
