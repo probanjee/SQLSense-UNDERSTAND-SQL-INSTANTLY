@@ -662,16 +662,18 @@ export function SqlVisualExplainer({ analysis }: SqlVisualExplainerProps) {
                   type="button"
                   onClick={() => setActiveIndex(idx)}
                   aria-current={isSelected ? "step" : undefined}
-                  className={`px-3 py-2 rounded-lg border text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 ${
+                  className={`group px-3 py-2 rounded-lg border text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 ${
                     isSelected
-                      ? "bg-[#1d4ed8] text-white border-[#1d4ed8]"
-                      : "bg-[#fdfbf7] text-[#1f1b16] border-[rgba(31,27,22,0.12)] hover:bg-[#efe9df]/70"
+                      ? "bg-[#efe9df] text-[#1f1b16] border-[#1f1b16]/35 hover:bg-[#1d4ed8] hover:text-white hover:border-[#1d4ed8]"
+                      : "bg-[#fdfbf7] text-[#1f1b16] border-[rgba(31,27,22,0.12)] hover:bg-[#1d4ed8] hover:text-white hover:border-[#1d4ed8]"
                   }`}
                 >
                   <div className="flex items-center gap-2">
                     <span
-                      className={`font-mono text-[11px] tabular-nums ${
-                        isSelected ? "text-white/80" : "text-[#7b7266]"
+                      className={`font-mono text-[11px] tabular-nums transition-colors duration-150 ${
+                        isSelected
+                          ? "text-[#1f1b16]/75 group-hover:text-white/80"
+                          : "text-[#7b7266] group-hover:text-white/80"
                       }`}
                     >
                       {String(stage.stepNumber).padStart(2, "0")}
@@ -698,7 +700,7 @@ export function SqlVisualExplainer({ analysis }: SqlVisualExplainerProps) {
       <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         <div className="lg:col-span-7 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[12px] text-[#1d4ed8] bg-[#eff6ff] border border-[#1d4ed8]/20 px-2 py-0.5 rounded-md tabular-nums">
+            <span className="font-mono text-[12px] text-[#1f1b16] bg-[#efe9df] border border-[rgba(31,27,22,0.14)] px-2 py-0.5 rounded-md tabular-nums">
               Execution step {currentStage.stepNumber}
             </span>
             <span className="font-mono text-[12px] text-[#5e554a] bg-[#efe9df] border border-[rgba(31,27,22,0.08)] px-2 py-0.5 rounded-md tabular-nums">

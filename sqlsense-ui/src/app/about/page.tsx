@@ -107,7 +107,7 @@ export default function About() {
             <h2 className="text-[20px] font-medium text-[#1f1b16] mb-5">
               Author
             </h2>
-            <div className="surface-card p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+            <div className="surface-card p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
               <div>
                 <h3 className="text-[18px] font-medium text-[#1f1b16]">
                   Prosun Banerjee
@@ -116,19 +116,19 @@ export default function About() {
                   Software developer building practical developer tools.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap md:flex-nowrap items-center gap-2.5 shrink-0">
                 <a
                   href="https://probanjee.vercel.app/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-primary h-9 px-3.5 text-[13px]"
+                  className="btn-secondary h-9 px-3.5 text-[13px] whitespace-nowrap"
                 >
                   <Globe className="w-4 h-4" strokeWidth={1.5} />
                   <span>Portfolio</span>
                 </a>
                 <a
                   href="mailto:prosunbanerjee8@gmail.com"
-                  className="btn-secondary h-9 px-3.5 text-[13px]"
+                  className="btn-secondary h-9 px-3.5 text-[13px] whitespace-nowrap"
                 >
                   <Mail className="w-4 h-4" strokeWidth={1.5} />
                   <span>Email</span>
@@ -137,7 +137,7 @@ export default function About() {
                   href="https://github.com/probanjee"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-secondary h-9 px-3.5 text-[13px]"
+                  className="btn-secondary h-9 px-3.5 text-[13px] whitespace-nowrap"
                 >
                   GitHub
                 </a>
@@ -145,7 +145,7 @@ export default function About() {
                   href="https://www.linkedin.com/in/prosun-banerjee-545942293/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-secondary h-9 px-3.5 text-[13px]"
+                  className="btn-secondary h-9 px-3.5 text-[13px] whitespace-nowrap"
                 >
                   LinkedIn
                 </a>

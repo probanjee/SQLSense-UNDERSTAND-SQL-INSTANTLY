@@ -87,7 +87,7 @@ export function OAuthButtons({ mode, disabled = false }: OAuthButtonsProps) {
             type="button"
             disabled={isBusy}
             onClick={() => handleSocialAuth(provider.id)}
-            className="h-10 px-4 w-full inline-flex items-center justify-center gap-2.5 rounded-lg border border-[rgba(31,27,22,0.14)] bg-[#fdfbf7] text-[#1f1b16] text-[14px] font-medium hover:bg-[#efe9df]/70 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 disabled:opacity-50"
+            className="h-10 px-4 w-full inline-flex items-center justify-center gap-2.5 rounded-lg border border-[rgba(31,27,22,0.14)] bg-[#fdfbf7] text-[#1f1b16] text-[14px] font-medium hover:bg-[#1d4ed8] hover:text-white hover:border-[#1d4ed8] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 disabled:opacity-50"
           >
             {provider.icon()}
             <span>

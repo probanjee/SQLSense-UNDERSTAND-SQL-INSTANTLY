@@ -230,7 +230,7 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={handleSample}
-                    className="h-9 px-3 rounded-lg text-[13px] font-medium text-[#5e554a] hover:text-[#1f1b16] hover:bg-[#efe9df]/70 transition-colors duration-150"
+                    className="btn-secondary h-9 px-3 text-[13px]"
                   >
                     Next sample ({sampleIdx + 1}/{SAMPLES.length})
                   </button>
