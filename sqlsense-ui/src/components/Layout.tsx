@@ -272,7 +272,10 @@ export default function Layout({ children, currentPage }: LayoutProps) {
 
           <div className="pt-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 text-[13px] text-[#7b7266]">
             <p>&copy; 2026 SQLSense. MIT License.</p>
-            <p>Queries are parsed locally in your browser.</p>
+            <p>
+              I know guys, this isn't a bug. It's just my dark mode addiction
+              taking a day off
+            </p>
           </div>
         </div>
       </footer>
