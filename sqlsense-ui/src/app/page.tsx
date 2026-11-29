@@ -1,42 +1,59 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AlertTriangle, Bookmark, Play, RotateCcw } from "lucide-react";
+import { toast } from "sonner";
 import Layout from "@/components/Layout";
-import { TrendingUp, Zap, AlertTriangle } from "lucide-react";
-import { analyzeSql } from "@/features/sql/analyzeSql";
+import { SqlCodeEditor } from "@/components/SqlCodeEditor";
+import { SqlVisualExplainer } from "@/components/SqlVisualExplainer";
 import { useAuth } from "@/features/auth/AuthContext";
 import { saveQuery } from "@/features/history/historyService";
-import { toast } from "sonner";
+import { analyzeSql } from "@/features/sql/analyzeSql";
+import { AnalysisResult, ComplexityLevel } from "@/features/sql/types";
 
-export default function Home() {
-  const [sqlQuery, setSqlQuery] = useState(`SELECT u.name,
-COUNT(o.id)
-FROM users u
-LEFT JOIN orders o
-ON u.id = o.user_id
-GROUP BY u.name;`);
-
-  const [showExplanation, setShowExplanation] = useState(false);
-  const [analysis, setAnalysis] = useState<any>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const { user } = useAuth();
-  const router = useRouter();
-
-  const samples = [
-    `SELECT u.name, COUNT(o.id)
+const SAMPLES = [
+  `SELECT u.name,
+  COUNT(o.id) AS order_count
 FROM users u
 LEFT JOIN orders o ON u.id = o.user_id
 GROUP BY u.name;`,
-    `SELECT name, price FROM products WHERE price > 100 ORDER BY price DESC;`,
-    `SELECT category, AVG(price) AS avg_price FROM products GROUP BY category HAVING AVG(price) > 50;`,
-    `SELECT * FROM users WHERE age > 18 LIMIT 5;`
-  ];
+  `SELECT name, price
+FROM products
+WHERE price > 100
+ORDER BY price DESC;`,
+  `SELECT category,
+  AVG(price) AS avg_price
+FROM products
+GROUP BY category
+HAVING AVG(price) > 50;`,
+  `SELECT *
+FROM users
+WHERE age > 18
+LIMIT 5;`,
+];
 
+const COMPLEXITY_BADGE_STYLES: Record<ComplexityLevel, string> = {
+  SIMPLE: "bg-[#f0fdf4] text-[#15803d] border-[#15803d]/20",
+  INTERMEDIATE: "bg-[#fffbeb] text-[#b45309] border-[#b45309]/20",
+  ADVANCED: "bg-[#fef2f2] text-[#b91c1c] border-[#b91c1c]/20",
+};
+
+function formatComplexityLabel(level: ComplexityLevel): string {
+  return level.charAt(0) + level.slice(1).toLowerCase();
+}
+
+export default function Home() {
+  const [sqlQuery, setSqlQuery] = useState(SAMPLES[0]);
+  const [showExplanation, setShowExplanation] = useState(false);
+  const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [sampleIdx, setSampleIdx] = useState(0);
+
+  const { user } = useAuth();
+  const router = useRouter();
 
   const handleExplain = (queryToUse?: string) => {
     setError(null);
@@ -46,15 +63,15 @@ GROUP BY u.name;`,
       setAnalysis(result);
       setShowExplanation(true);
     } else {
-      setError(result.error || "An error occurred during parsing.");
+      setError(result.error || "Unable to parse this SQL query.");
       setShowExplanation(false);
     }
   };
 
   const handleSample = () => {
-    const nextIdx = (sampleIdx + 1) % samples.length;
+    const nextIdx = (sampleIdx + 1) % SAMPLES.length;
     setSampleIdx(nextIdx);
-    const query = samples[nextIdx];
+    const query = SAMPLES[nextIdx];
     setSqlQuery(query);
     handleExplain(query);
   };
@@ -62,17 +79,17 @@ GROUP BY u.name;`,
   const handleSaveQuery = async () => {
     if (!user) {
       toast("Sign in to save queries", {
-        description: "You must be signed in to save query explanation history.",
+        description: "Sign in to store this explanation in your query history.",
         action: {
-          label: "Sign In",
+          label: "Sign in",
           onClick: () => router.push("/sign-in"),
         },
       });
       return;
     }
 
-    if (!analysis || !analysis.success) {
-      toast.error("No valid query explanation to save.");
+    if (!analysis?.success || !analysis.query || !analysis.explanation || !analysis.complexity) {
+      toast.error("Explain a valid query before saving.");
       return;
     }
 
@@ -84,312 +101,279 @@ GROUP BY u.name;`,
         complexity: analysis.complexity,
         optimization_tips: analysis.optimizationTips || [],
       });
-      toast.success("Query saved to history!");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to save query.");
+      toast.success("Query saved to history.");
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to save query.";
+      toast.error(message);
     } finally {
       setSaving(false);
     }
   };
 
-  // Run initial explanation on default query on mount
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const queryParam = params.get("query");
+    if (queryParam) {
+      setSqlQuery(queryParam);
+      handleExplain(queryParam);
+      params.delete("query");
+      const nextSearch = params.toString();
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}`,
+      );
+      return;
+    }
     handleExplain();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const executionSteps = (analysis?.flowSteps ?? []).filter(
+    step => step !== "↓",
+  );
+  const clauseCount = analysis?.breakdown?.length ?? 0;
+  const optimizationCount = analysis?.optimizationTips?.length ?? 0;
+
   return (
     <Layout currentPage="/">
-      {/* Hero Section */}
-      <section className="bg-white border-b-4 border-black py-16 md:py-24 lg:py-32">
+      {/* Workbench Hero */}
+      <section className="py-10 md:py-14 border-b border-[rgba(31,27,22,0.1)]">
         <div className="container">
-          <div className="max-w-4xl mx-auto text-center">
-            <h1 className="text-4xl md:text-6xl font-bold mb-6 leading-tight">
-              UNDERSTAND SQL
-              <br />
-              INSTANTLY
-            </h1>
-            <p className="text-lg md:text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
-              Transform complex SQL queries into clear human-readable
-              explanations. Get instant insights into query structure,
-              complexity, and optimization opportunities.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <button
-                onClick={() => handleExplain()}
-                className="border-4 border-primary bg-primary text-white font-bold uppercase text-sm px-6 py-3 transition-transform duration-150 ease-out cursor-pointer"
-                style={{ boxShadow: "8px 8px 0px #6D28D9" }}
-                onMouseEnter={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "4px 4px 0px #6D28D9";
-                }}
-                onMouseLeave={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "8px 8px 0px #6D28D9";
-                }}
-              >
-                EXPLAIN QUERY
-              </button>
-              <Link
-                href="/examples"
-                className="border-4 border-black bg-white text-black font-bold uppercase text-sm px-6 py-3 inline-block transition-transform duration-150 ease-out cursor-pointer"
-                style={{ boxShadow: "8px 8px 0px #111111" }}
-                onMouseEnter={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "4px 4px 0px #111111";
-                }}
-                onMouseLeave={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "8px 8px 0px #111111";
-                }}
-              >
-                VIEW EXAMPLES
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+            {/* Left Column: Title, Actions & Live Summary */}
+            <div className="lg:col-span-5">
+              <h1 className="text-[36px] md:text-[44px] leading-[1.08] font-medium tracking-[-0.02em] text-[#1f1b16]">
+                Read any SELECT query in plain English
+              </h1>
+              <p className="mt-4 text-[16px] leading-[1.6] text-[#5e554a] max-w-lg">
+                Paste a query into the editor to inspect its clauses, logical
+                execution order, and optimization checks locally in your browser.
+              </p>
 
-      {/* SQL Editor Section */}
-      <section className="bg-gray-50 py-16 md:py-24 lg:py-32 border-b-4 border-black">
-        <div className="container">
-          <div className="max-w-4xl mx-auto">
-            <h2 className="text-3xl md:text-4xl font-bold mb-8">SQL EDITOR</h2>
-
-            <div
-              className="border-4 border-black bg-white p-6"
-              style={{ boxShadow: "8px 8px 0px #111111" }}
-            >
-              <div className="mb-4">
-                <label className="block text-sm font-bold uppercase mb-2">
-                  Paste Your SQL Query
-                </label>
-                <textarea
-                  value={sqlQuery}
-                  onChange={e => setSqlQuery(e.target.value)}
-                  maxLength={5000}
-                  className="border-4 border-black bg-white w-full h-40 p-4 font-mono text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary"
-                  placeholder="SELECT * FROM users WHERE..."
-                />
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3">
+              <div className="mt-6 flex flex-wrap items-center gap-3">
                 <button
+                  type="button"
                   onClick={() => handleExplain()}
-                  className="flex-1 border-4 border-primary bg-primary text-white font-bold uppercase text-sm px-6 py-3 transition-transform duration-150 ease-out cursor-pointer"
-                  style={{ boxShadow: "8px 8px 0px #6D28D9" }}
-                  onMouseEnter={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "4px 4px 0px #6D28D9";
-                  }}
-                  onMouseLeave={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "8px 8px 0px #6D28D9";
-                  }}
+                  className="btn-primary h-11 px-5 text-[14px]"
                 >
-                  EXPLAIN QUERY
+                  <Play className="w-4 h-4" strokeWidth={1.5} />
+                  <span>Explain query</span>
                 </button>
                 <button
+                  type="button"
                   onClick={handleSample}
-                  className="flex-1 border-4 border-black bg-white text-black font-bold uppercase text-sm px-6 py-3 transition-transform duration-150 ease-out cursor-pointer"
-                  style={{ boxShadow: "8px 8px 0px #111111" }}
-                  onMouseEnter={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "4px 4px 0px #111111";
-                  }}
-                  onMouseLeave={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "8px 8px 0px #111111";
-                  }}
+                  className="btn-secondary h-11 px-4 text-[14px]"
                 >
-                  SAMPLE QUERIES
+                  Load sample
                 </button>
-                <button
-                  onClick={() => { setSqlQuery(""); setError(null); }}
-                  className="flex-1 border-4 border-black bg-white text-black font-bold uppercase text-sm px-6 py-3 transition-transform duration-150 ease-out cursor-pointer"
-                  style={{ boxShadow: "8px 8px 0px #111111" }}
-                  onMouseEnter={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "4px 4px 0px #111111";
-                  }}
-                  onMouseLeave={e => {
-                    (e.currentTarget as HTMLElement).style.boxShadow =
-                      "8px 8px 0px #111111";
-                  }}
+                <Link
+                  href="/examples"
+                  className="h-11 px-3 inline-flex items-center text-[14px] font-medium text-[#5e554a] hover:text-[#1f1b16] transition-colors duration-150"
                 >
-                  CLEAR
-                </button>
+                  Browse examples
+                </Link>
               </div>
+
+              {showExplanation && analysis?.success && analysis.complexity && (
+                <div className="surface-card p-5 mt-8">
+                  <div className="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-[rgba(31,27,22,0.08)]">
+                    <div className="flex items-center gap-2.5">
+                      <h2 className="text-[14px] font-medium text-[#1f1b16]">
+                        Plain-English summary
+                      </h2>
+                      <span
+                        className={`text-[12px] font-medium px-2 py-0.5 rounded border ${COMPLEXITY_BADGE_STYLES[analysis.complexity]}`}
+                      >
+                        {formatComplexityLabel(analysis.complexity)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSaveQuery}
+                      disabled={saving}
+                      className="btn-secondary h-8 px-3 text-[13px] disabled:opacity-50"
+                    >
+                      <Bookmark className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      <span>{saving ? "Saving..." : "Save"}</span>
+                    </button>
+                  </div>
+                  <p className="text-[15px] leading-[1.6] text-[#1f1b16]">
+                    {analysis.explanation}
+                  </p>
+                </div>
+              )}
             </div>
 
-            {error && (
-              <div
-                className="mt-6 border-4 border-red-500 bg-red-50 p-6"
-                style={{ boxShadow: "8px 8px 0px #EF4444" }}
-              >
-                <div className="flex items-center gap-3 mb-2 text-red-700">
-                  <AlertTriangle className="w-6 h-6 flex-shrink-0" />
-                  <h3 className="font-bold text-lg uppercase">Query Parsing Error</h3>
+            {/* Right Column: VS Code Dark+ Live SQL Editor */}
+            <div className="lg:col-span-7">
+              <SqlCodeEditor
+                value={sqlQuery}
+                onChange={setSqlQuery}
+                onExplainShortcut={() => handleExplain()}
+              />
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSqlQuery("");
+                      setError(null);
+                    }}
+                    className="btn-secondary h-9 px-3.5 text-[13px]"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    <span>Clear</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSample}
+                    className="h-9 px-3 rounded-lg text-[13px] font-medium text-[#5e554a] hover:text-[#1f1b16] hover:bg-[#efe9df]/70 transition-colors duration-150"
+                  >
+                    Next sample ({sampleIdx + 1}/{SAMPLES.length})
+                  </button>
                 </div>
-                <p className="font-mono text-sm text-red-600 bg-white p-3 border-2 border-red-200 break-words">
-                  {error}
-                </p>
+                <span className="text-[12px] text-[#7b7266] font-mono">
+                  Client-side AST parser
+                </span>
               </div>
-            )}
+
+              {error && (
+                <div
+                  role="alert"
+                  className="mt-4 rounded-xl border border-[#dc2626]/25 bg-[#fef2f2] p-4"
+                >
+                  <div className="flex items-center gap-2 text-[#b91c1c] font-medium text-[14px] mb-1.5">
+                    <AlertTriangle
+                      className="w-4 h-4 shrink-0"
+                      strokeWidth={1.5}
+                    />
+                    <span>Unable to parse query</span>
+                  </div>
+                  <p className="font-mono text-[13px] text-[#991b1b] break-words">
+                    {error}
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Explanation Section */}
-      {showExplanation && analysis && (
-        <section className="bg-white py-16 md:py-24 lg:py-32 border-b-4 border-black">
-          <div className="container">
-            <div className="max-w-4xl mx-auto">
-              <h2 className="text-3xl md:text-4xl font-bold mb-8">
-                EXPLANATION
-              </h2>
+      {/* Visual Explainer, Breakdown, Profile & Optimization Notes */}
+      {showExplanation && analysis?.success && analysis.complexity && (
+        <section className="py-12 md:py-16">
+          <div className="container space-y-6">
+            <SqlVisualExplainer key={analysis.query} analysis={analysis} />
 
-              <div
-                className="border-4 border-black bg-white p-8 mb-8"
-                style={{ boxShadow: "8px 8px 0px #111111" }}
-              >
-                <p className="text-lg leading-relaxed mb-6">
-                  {analysis.explanation}
-                </p>
-                <button
-                  onClick={handleSaveQuery}
-                  disabled={saving}
-                  className="border-4 border-primary bg-primary text-white font-bold uppercase text-xs px-4 py-2 transition-transform duration-150 ease-out cursor-pointer disabled:opacity-50"
-                  style={{ boxShadow: "4px 4px 0px #6D28D9" }}
-                  onMouseEnter={e => {
-                    if (!saving) (e.currentTarget as HTMLElement).style.boxShadow = "2px 2px 0px #6D28D9";
-                  }}
-                  onMouseLeave={e => {
-                    if (!saving) (e.currentTarget as HTMLElement).style.boxShadow = "4px 4px 0px #6D28D9";
-                  }}
-                >
-                  {saving ? "SAVING..." : "SAVE QUERY"}
-                </button>
-              </div>
-
-              {/* Breakdown Table */}
-              <h3 className="text-2xl md:text-3xl font-bold mb-6">
-                CLAUSE BREAKDOWN
-              </h3>
-              <div
-                className="border-4 border-black bg-white overflow-hidden mb-8"
-                style={{ boxShadow: "8px 8px 0px #111111" }}
-              >
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b-4 border-black bg-gray-100">
-                      <th className="px-6 py-4 text-left font-bold uppercase text-sm">
-                        Clause
-                      </th>
-                      <th className="px-6 py-4 text-left font-bold uppercase text-sm">
-                        Meaning
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {analysis.breakdown?.map((row: any, idx: number) => (
-                      <tr
-                        key={idx}
-                        className={
-                          idx < (analysis.breakdown.length - 1)
-                            ? "border-b-2 border-gray-200"
-                            : ""
-                        }
-                      >
-                        <td className="px-6 py-4 font-mono text-sm text-primary font-semibold">
-                          {row.clause}
-                        </td>
-                        <td className="px-6 py-4 text-sm">{row.meaning}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Complexity Section */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-                <div
-                  className="border-4 border-black bg-white p-8"
-                  style={{ boxShadow: "8px 8px 0px #111111" }}
-                >
-                  <div className="flex items-center gap-4 mb-4">
-                    <TrendingUp className="w-8 h-8 text-primary" />
-                    <h4 className="text-lg font-bold uppercase">Complexity</h4>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left 7 columns: Clause Breakdown */}
+              <div className="lg:col-span-7">
+                <div className="surface-card overflow-hidden">
+                  <div className="px-5 py-4 border-b border-[rgba(31,27,22,0.08)] flex items-center justify-between">
+                    <h2 className="text-[18px] font-medium text-[#1f1b16]">
+                      Clause breakdown
+                    </h2>
+                    <span className="font-mono text-[12px] text-[#7b7266] tabular-nums">
+                      {clauseCount} {clauseCount === 1 ? "clause" : "clauses"}
+                    </span>
                   </div>
-                  <p className="text-4xl font-bold text-primary mb-2">
-                    {analysis.complexity}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-[rgba(31,27,22,0.08)] bg-[#f7f4ee]/70">
+                          <th className="px-5 py-3 text-[12px] font-medium text-[#7b7266]">
+                            Clause
+                          </th>
+                          <th className="px-5 py-3 text-[12px] font-medium text-[#7b7266]">
+                            Role in query
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {analysis.breakdown?.map((row, idx) => (
+                          <tr
+                            key={idx}
+                            className="border-b last:border-b-0 border-[rgba(31,27,22,0.06)] hover:bg-[#efe9df]/35 transition-colors duration-150"
+                          >
+                            <td className="px-5 py-3.5 align-top font-mono text-[13px] font-medium text-[#1d4ed8] whitespace-nowrap">
+                              {row.clause}
+                            </td>
+                            <td className="px-5 py-3.5 align-top text-[14px] leading-[1.55] text-[#1f1b16]">
+                              {row.meaning}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right 5 columns: Query Profile & Optimization Notes */}
+              <div className="lg:col-span-5 space-y-6">
+                <div className="surface-card p-5">
+                  <div className="flex items-center justify-between pb-3 mb-4 border-b border-[rgba(31,27,22,0.08)]">
+                    <h2 className="text-[18px] font-medium text-[#1f1b16]">
+                      Query profile
+                    </h2>
+                    <span
+                      className={`text-[12px] font-medium px-2 py-0.5 rounded border ${COMPLEXITY_BADGE_STYLES[analysis.complexity]}`}
+                    >
+                      {formatComplexityLabel(analysis.complexity)}
+                    </span>
+                  </div>
+
+                  <p className="text-[14px] leading-[1.6] text-[#5e554a] mb-5">
                     {analysis.complexityReason}
                   </p>
-                </div>
 
-                <div
-                  className="border-4 border-black bg-white p-8"
-                  style={{ boxShadow: "8px 8px 0px #111111" }}
-                >
-                  <div className="flex items-center gap-4 mb-4">
-                    <Zap className="w-8 h-8 text-secondary" />
-                    <h4 className="text-lg font-bold uppercase">Confidence</h4>
-                  </div>
-                  <p className="text-4xl font-bold text-secondary mb-2">{analysis.confidence}%</p>
-                  <p className="text-sm text-muted-foreground">
-                    High confidence in this analysis based on standard SQL
-                    patterns.
-                  </p>
-                </div>
-              </div>
-
-              {/* Optimization Tips */}
-              <h3 className="text-2xl md:text-3xl font-bold mb-6">
-                OPTIMIZATION TIPS
-              </h3>
-              <div
-                className="border-4 border-black bg-white p-8 mb-8"
-                style={{ boxShadow: "8px 8px 0px #111111" }}
-              >
-                <ul className="space-y-4">
-                  {analysis.optimizationTips?.map((tip: string, idx: number) => (
-                    <li key={idx} className="flex gap-4 items-start">
-                      <span className="inline-flex items-center justify-center w-6 h-6 bg-primary text-white font-bold text-sm flex-shrink-0 mt-1">
-                        {idx + 1}
-                      </span>
-                      <span className="text-base">{tip}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Query Flow Visualization */}
-              <h3 className="text-2xl md:text-3xl font-bold mb-6">
-                QUERY FLOW
-              </h3>
-              <div
-                className="border-4 border-black bg-white p-8"
-                style={{ boxShadow: "8px 8px 0px #111111" }}
-              >
-                <div className="flex flex-col items-center gap-4">
-                  {analysis.flowSteps?.map((step: string, idx: number) => (
-                    <div key={idx} className="text-center">
-                      {idx > 0 && idx % 2 === 0 && (
-                        <div className="text-3xl font-bold text-primary mb-4">
-                          ↓
-                        </div>
-                      )}
-                      {step === "↓" ? (
-                        <div className="text-3xl font-bold text-primary">↓</div>
-                      ) : (
-                        <div className="bg-primary text-white px-6 py-3 font-bold uppercase text-sm border-2 border-primary">
-                          {step}
-                        </div>
-                      )}
+                  <div className="grid grid-cols-3 gap-3 pt-4 border-t border-[rgba(31,27,22,0.08)]">
+                    <div>
+                      <p className="text-[12px] text-[#7b7266]">Clauses</p>
+                      <p className="text-[22px] font-medium text-[#1f1b16] tabular-nums mt-0.5">
+                        {clauseCount}
+                      </p>
                     </div>
-                  ))}
+                    <div>
+                      <p className="text-[12px] text-[#7b7266]">Steps</p>
+                      <p className="text-[22px] font-medium text-[#1f1b16] tabular-nums mt-0.5">
+                        {executionSteps.length}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[12px] text-[#7b7266]">Notes</p>
+                      <p className="text-[22px] font-medium text-[#1f1b16] tabular-nums mt-0.5">
+                        {optimizationCount}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="surface-card p-5">
+                  <div className="flex items-center justify-between pb-3 mb-4 border-b border-[rgba(31,27,22,0.08)]">
+                    <h2 className="text-[18px] font-medium text-[#1f1b16]">
+                      Optimization notes
+                    </h2>
+                    <span className="font-mono text-[12px] text-[#7b7266] tabular-nums">
+                      {optimizationCount}{" "}
+                      {optimizationCount === 1 ? "note" : "notes"}
+                    </span>
+                  </div>
+                  <ul className="space-y-3">
+                    {analysis.optimizationTips?.map((tip, idx) => (
+                      <li key={idx} className="flex items-start gap-3">
+                        <span className="font-mono text-[12px] font-medium text-[#5e554a] bg-[#efe9df] border border-[rgba(31,27,22,0.08)] rounded-md px-2 py-0.5 tabular-nums shrink-0 mt-0.5">
+                          {String(idx + 1).padStart(2, "0")}
+                        </span>
+                        <span className="text-[14px] leading-[1.6] text-[#1f1b16]">
+                          {tip}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
             </div>
@@ -397,51 +381,31 @@ GROUP BY u.name;`,
         </section>
       )}
 
-      {/* CTA Section */}
-      <section className="bg-primary text-white py-16 md:py-24 lg:py-32 border-b-4 border-black">
+      {/* Quiet Closing Strip */}
+      <section className="border-t border-[rgba(31,27,22,0.1)] bg-[#efe9df]/55 py-12">
         <div className="container">
-          <div className="max-w-3xl mx-auto text-center">
-            <h2 className="text-3xl md:text-4xl font-bold mb-6">
-              READY TO MASTER SQL?
-            </h2>
-            <p className="text-lg mb-8 opacity-90">
-              Start explaining your queries now. Explore examples, learn best
-              practices, and optimize your SQL skills.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <button
-                onClick={() => {
-                  const el = document.querySelector("textarea");
-                  el?.scrollIntoView({ behavior: "smooth" });
-                  el?.focus();
-                }}
-                className="border-4 border-white bg-white text-primary font-bold uppercase text-sm px-8 py-3 transition-transform duration-150 ease-out cursor-pointer"
-                style={{ boxShadow: "8px 8px 0px #FFFFFF" }}
-                onMouseEnter={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "4px 4px 0px #FFFFFF";
-                }}
-                onMouseLeave={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "8px 8px 0px #FFFFFF";
-                }}
+          <div className="surface-card p-6 md:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+            <div>
+              <h2 className="text-[22px] font-medium text-[#1f1b16]">
+                Keep practicing with real SQL patterns
+              </h2>
+              <p className="mt-1.5 text-[15px] text-[#5e554a] max-w-xl">
+                Compare beginner filters, joins, subqueries, and window
+                functions or save queries to your personal dashboard.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <Link
+                href="/examples"
+                className="btn-secondary h-10 px-4 text-[14px]"
               >
-                START NOW
-              </button>
+                Explore examples
+              </Link>
               <Link
                 href="/dashboard"
-                className="border-4 border-white bg-transparent text-white font-bold uppercase text-sm px-8 py-3 inline-block transition-transform duration-150 ease-out hover:bg-white/10 cursor-pointer"
-                style={{ boxShadow: "8px 8px 0px #FFFFFF" }}
-                onMouseEnter={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "4px 4px 0px #FFFFFF";
-                }}
-                onMouseLeave={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "8px 8px 0px #FFFFFF";
-                }}
+                className="btn-primary h-10 px-4 text-[14px]"
               >
-                VIEW DASHBOARD
+                Open dashboard
               </Link>
             </div>
           </div>

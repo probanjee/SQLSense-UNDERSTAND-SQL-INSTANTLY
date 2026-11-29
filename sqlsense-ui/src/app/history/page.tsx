@@ -2,11 +2,22 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Layout from "@/components/Layout";
-import { Search, Trash2, Copy } from "lucide-react";
-import { useAuth } from "@/features/auth/AuthContext";
-import { fetchSavedQueries, deleteSavedQuery, SavedQuery } from "@/features/history/historyService";
+import { Copy, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import Layout from "@/components/Layout";
+import { SqlCodeBlock } from "@/components/SqlCodeBlock";
+import { useAuth } from "@/features/auth/AuthContext";
+import {
+  deleteSavedQuery,
+  fetchSavedQueries,
+  SavedQuery,
+} from "@/features/history/historyService";
+
+const COMPLEXITY_BADGES: Record<string, string> = {
+  SIMPLE: "bg-[#f0fdf4] text-[#15803d] border-[#15803d]/20",
+  INTERMEDIATE: "bg-[#fffbeb] text-[#b45309] border-[#b45309]/20",
+  ADVANCED: "bg-[#fef2f2] text-[#b91c1c] border-[#b91c1c]/20",
+};
 
 export default function History() {
   const { user, loading: authLoading } = useAuth();
@@ -43,8 +54,10 @@ export default function History() {
     try {
       const data = await fetchSavedQueries();
       setQueries(data);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load saved queries.");
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to load saved queries.";
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -54,49 +67,32 @@ export default function History() {
     try {
       await deleteSavedQuery(id);
       setQueries(prev => prev.filter(q => q.id !== id));
-      toast.success("Query deleted successfully.");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete query.");
+      toast.success("Query deleted.");
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to delete query.";
+      toast.error(message);
     }
   };
 
-  const handleCopy = (text: string) => {
-    navigator.clipboard.writeText(text);
-    toast.success("Copied to clipboard!");
-  };
-
-  const getComplexityColor = (complexity: string) => {
-    const compUpper = (complexity || "").toUpperCase();
-    switch (compUpper) {
-      case "SIMPLE":
-        return "bg-green-100 text-green-900 border-green-900";
-      case "INTERMEDIATE":
-        return "bg-amber-100 text-amber-900 border-amber-900";
-      case "ADVANCED":
-        return "bg-red-100 text-red-900 border-red-900";
-      default:
-        return "bg-gray-100 text-gray-900 border-gray-900";
+  const handleCopy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success("Copied to clipboard.");
+    } catch {
+      toast.error("Unable to copy query.");
     }
   };
 
-  const formatDate = (isoString: string) => {
+  const formatDateTime = (isoString: string) => {
     try {
       const date = new Date(isoString);
       const yyyy = date.getFullYear();
       const mm = String(date.getMonth() + 1).padStart(2, "0");
       const dd = String(date.getDate()).padStart(2, "0");
-      return `${yyyy}-${mm}-${dd}`;
-    } catch {
-      return "N/A";
-    }
-  };
-
-  const formatTime = (isoString: string) => {
-    try {
-      const date = new Date(isoString);
       const hh = String(date.getHours()).padStart(2, "0");
-      const mm = String(date.getMinutes()).padStart(2, "0");
-      return `${hh}:${mm}`;
+      const min = String(date.getMinutes()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
     } catch {
       return "N/A";
     }
@@ -107,69 +103,63 @@ export default function History() {
       .toLowerCase()
       .includes(searchTerm.toLowerCase());
     const matchesComplexity =
-      filterComplexity === "all" || (item.complexity || "").toUpperCase() === filterComplexity.toUpperCase();
+      filterComplexity === "all" ||
+      (item.complexity || "").toUpperCase() === filterComplexity.toUpperCase();
     return matchesSearch && matchesComplexity;
   });
 
   if (authLoading) {
     return (
       <Layout currentPage="/history">
-        <div className="bg-gray-50 min-h-[calc(100vh-200px)] flex items-center justify-center">
-          <p className="font-bold uppercase text-lg">Loading session...</p>
+        <div className="min-h-[calc(100vh-200px)] flex items-center justify-center">
+          <p className="text-[14px] text-[#5e554a]">Loading session...</p>
         </div>
       </Layout>
     );
   }
 
   if (!user) {
-    return null; // Will redirect
+    return null;
   }
 
   return (
     <Layout currentPage="/history">
-      <div className="bg-gray-50 py-16 md:py-24 lg:py-32 min-h-[calc(100vh-200px)]">
+      <div className="py-10 md:py-14 min-h-[calc(100vh-200px)]">
         <div className="container">
-          {/* Header */}
-          <div className="mb-12">
-            <h1 className="text-4xl md:text-5xl font-bold mb-2">
-              QUERY HISTORY
+          <div className="mb-8 pb-6 border-b border-[rgba(31,27,22,0.1)]">
+            <h1 className="text-[32px] font-medium tracking-[-0.02em] text-[#1f1b16]">
+              Query history
             </h1>
-            <p className="text-lg text-muted-foreground">
-              Browse and manage your analyzed queries
+            <p className="mt-1 text-[15px] text-[#5e554a]">
+              Search, copy, or remove your saved SQL explanations
             </p>
           </div>
 
-          {/* Search and Filter */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-            {/* Search */}
-            <div
-              className="border-4 border-black bg-white p-4 flex items-center gap-3"
-              style={{ boxShadow: "8px 8px 0px #111111" }}
-            >
+          {/* Search & Filter */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <div className="md:col-span-2 surface-card h-11 px-3.5 flex items-center gap-2.5">
               <Search
-                size={20}
-                className="text-muted-foreground flex-shrink-0"
+                className="w-4 h-4 text-[#7b7266] shrink-0"
+                strokeWidth={1.5}
               />
               <input
                 type="text"
-                placeholder="Search queries..."
+                placeholder="Search queries"
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
-                className="flex-1 bg-transparent outline-none text-base"
+                aria-label="Search saved queries"
+                className="flex-1 bg-transparent outline-none text-[14px] text-[#1f1b16] placeholder:text-[#7b7266]"
               />
             </div>
 
-            {/* Filter */}
-            <div
-              className="border-4 border-black bg-white p-4"
-              style={{ boxShadow: "8px 8px 0px #111111" }}
-            >
+            <div className="surface-card h-11 px-3.5 flex items-center">
               <select
                 value={filterComplexity}
                 onChange={e => setFilterComplexity(e.target.value)}
-                className="w-full bg-transparent outline-none text-base font-semibold uppercase cursor-pointer"
+                aria-label="Filter by complexity"
+                className="w-full bg-transparent outline-none text-[14px] font-medium text-[#1f1b16] cursor-pointer"
               >
-                <option value="all">All Complexities</option>
+                <option value="all">All complexities</option>
                 <option value="Simple">Simple</option>
                 <option value="Intermediate">Intermediate</option>
                 <option value="Advanced">Advanced</option>
@@ -177,114 +167,68 @@ export default function History() {
             </div>
           </div>
 
-          {/* Results Count */}
-          <p className="text-sm font-semibold uppercase text-muted-foreground mb-6">
-            {loading ? "Loading..." : `${filteredItems.length} ${filteredItems.length === 1 ? "Query" : "Queries"} Found`}
+          <p className="font-mono text-[12px] text-[#7b7266] tabular-nums mb-5">
+            {loading
+              ? "Loading..."
+              : `${filteredItems.length} ${filteredItems.length === 1 ? "query" : "queries"}`}
           </p>
 
-          {/* History List */}
           <div className="space-y-4">
             {!loading && filteredItems.length > 0 ? (
-              filteredItems.map(item => (
-                <div
-                  key={item.id}
-                  className="border-4 border-black bg-white p-6"
-                  style={{ boxShadow: "8px 8px 0px #111111" }}
-                >
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4 items-start">
-                    {/* Query */}
-                    <div className="md:col-span-2">
-                      <p className="text-xs font-bold uppercase text-muted-foreground mb-2">
-                        Query
-                      </p>
-                      <code className="text-xs bg-gray-100 p-3 block overflow-x-auto border-2 border-gray-200 font-mono break-all max-h-40 overflow-y-auto">
-                        {item.query_text}
-                      </code>
-                    </div>
-
-                    {/* Complexity */}
-                    <div>
-                      <p className="text-xs font-bold uppercase text-muted-foreground mb-2">
-                        Complexity
-                      </p>
+              filteredItems.map(item => {
+                const comp = (item.complexity || "").toUpperCase();
+                return (
+                  <article key={item.id} className="surface-card p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                       <span
-                        className={`border-2 px-3 py-2 font-bold text-xs uppercase block text-center ${getComplexityColor(item.complexity)}`}
+                        className={`text-[12px] font-medium px-2 py-0.5 rounded border ${
+                          COMPLEXITY_BADGES[comp] ||
+                          "bg-[#efe9df] text-[#1f1b16] border-[rgba(31,27,22,0.1)]"
+                        }`}
                       >
-                        {item.complexity}
+                        {comp.charAt(0) + comp.slice(1).toLowerCase()}
+                      </span>
+                      <span className="font-mono text-[12px] text-[#7b7266] tabular-nums">
+                        {formatDateTime(item.created_at)}
                       </span>
                     </div>
 
-                    {/* Date/Time */}
-                    <div>
-                      <p className="text-xs font-bold uppercase text-muted-foreground mb-2">
-                        Date & Time
-                      </p>
-                      <div className="bg-gray-100 border-2 border-gray-200 p-2 text-center">
-                        <p className="text-xs font-semibold">{formatDate(item.created_at)}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {formatTime(item.created_at)}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
+                    <SqlCodeBlock code={item.query_text} className="mb-3" />
 
-                  {/* Explanation Preview */}
-                  <div className="mb-4">
-                    <p className="text-xs font-bold uppercase text-muted-foreground mb-2">
-                      Explanation
-                    </p>
-                    <p className="text-sm border-2 border-dashed border-gray-300 bg-gray-50/50 p-3 rounded-none leading-relaxed text-foreground">
+                    <p className="text-[14px] leading-[1.6] text-[#1f1b16] mb-4">
                       {item.explanation}
                     </p>
-                  </div>
 
-                  {/* Actions */}
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => handleCopy(item.query_text)}
-                      className="flex-1 border-4 border-black bg-white text-black font-bold uppercase text-xs py-2 flex items-center justify-center gap-2 transition-transform duration-150 ease-out cursor-pointer"
-                      style={{ boxShadow: "4px 4px 0px #111111" }}
-                      onMouseEnter={e => {
-                        (e.currentTarget as HTMLElement).style.boxShadow =
-                          "2px 2px 0px #111111";
-                      }}
-                      onMouseLeave={e => {
-                        (e.currentTarget as HTMLElement).style.boxShadow =
-                          "4px 4px 0px #111111";
-                      }}
-                    >
-                      <Copy size={16} />
-                      COPY
-                    </button>
-                    <button
-                      onClick={() => handleDelete(item.id)}
-                      className="flex-1 border-4 border-black bg-white text-black font-bold uppercase text-xs py-2 flex items-center justify-center gap-2 transition-transform duration-150 ease-out cursor-pointer hover:bg-red-50"
-                      style={{ boxShadow: "4px 4px 0px #111111" }}
-                      onMouseEnter={e => {
-                        (e.currentTarget as HTMLElement).style.boxShadow =
-                          "2px 2px 0px #111111";
-                      }}
-                      onMouseLeave={e => {
-                        (e.currentTarget as HTMLElement).style.boxShadow =
-                          "4px 4px 0px #111111";
-                      }}
-                    >
-                      <Trash2 size={16} />
-                      DELETE
-                    </button>
-                  </div>
-                </div>
-              ))
+                    <div className="flex items-center gap-2 pt-3 border-t border-[rgba(31,27,22,0.08)]">
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(item.query_text)}
+                        className="btn-secondary h-9 px-3.5 text-[13px]"
+                      >
+                        <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        <span>Copy</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(item.id)}
+                        className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-[#dc2626]/20 bg-[#fef2f2] text-[#b91c1c] text-[13px] font-medium hover:bg-[#fee2e2] transition-colors duration-150"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
             ) : (
-              <div
-                className="border-4 border-black bg-white p-12 text-center"
-                style={{ boxShadow: "8px 8px 0px #111111" }}
-              >
-                <p className="text-lg font-semibold mb-2">
-                  {loading ? "Loading queries..." : "No queries found"}
+              <div className="surface-card p-12 text-center">
+                <p className="text-[15px] font-medium text-[#1f1b16]">
+                  {loading ? "Loading queries..." : "No saved queries found"}
                 </p>
-                <p className="text-muted-foreground">
-                  {loading ? "Please wait..." : "Try explaining and saving some queries from the editor!"}
+                <p className="mt-1 text-[14px] text-[#5e554a]">
+                  {loading
+                    ? "Please wait while your saved queries load."
+                    : "Try explaining and saving a query from the workbench."}
                 </p>
               </div>
             )}

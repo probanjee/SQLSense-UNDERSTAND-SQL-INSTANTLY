@@ -1,211 +1,173 @@
+import Link from "next/link";
+import { Code2, Gauge, GitBranch, Globe, Mail, ShieldCheck } from "lucide-react";
 import Layout from "@/components/Layout";
-import { Zap, Users, Lightbulb, Code, Mail, Github, Linkedin } from "lucide-react";
 
 export default function About() {
   const features = [
     {
-      icon: Zap,
-      title: "Instant Explanations",
+      icon: Code2,
+      title: "Deterministic AST parsing",
       description:
-        "Get clear, human-readable explanations of complex SQL queries in seconds.",
+        "SELECT statements are parsed in the browser using node-sql-parser without connecting to or executing against any live database.",
     },
     {
-      icon: Lightbulb,
-      title: "Learn Optimization",
+      icon: GitBranch,
+      title: "Logical execution order",
       description:
-        "Discover best practices and optimization tips for every query you analyze.",
+        "Maps written SQL clauses into the order a query planner evaluates them: FROM, JOIN, WHERE, GROUP BY, HAVING, and SELECT.",
     },
     {
-      icon: Code,
-      title: "Understand Structure",
+      icon: Gauge,
+      title: "Rule-based optimization checks",
       description:
-        "Break down queries clause by clause to master SQL fundamentals.",
+        "Flags SELECT *, missing LIMIT clauses, nested subqueries, and join patterns so learners know what to review.",
     },
     {
-      icon: Users,
-      title: "For Everyone",
+      icon: ShieldCheck,
+      title: "Scoped query history",
       description:
-        "Whether you're a beginner or advanced developer, SQLSense helps you grow.",
+        "Signed-in users can store explained queries in MongoDB scoped to their account via signed HttpOnly sessions.",
     },
   ];
 
   const techStack = [
+    "Next.js 15",
     "React 19",
     "TypeScript",
-    "Tailwind CSS",
-    "Neo-Brutalist Design",
-    "Space Grotesk Typography",
-    "JetBrains Mono",
+    "Tailwind CSS v4",
+    "node-sql-parser",
+    "MongoDB & Mongoose",
   ];
 
   return (
     <Layout currentPage="/about">
-      <div className="bg-gray-50">
-        {/* Hero */}
-        <section className="py-16 md:py-24 lg:py-32 border-b-4 border-black">
-          <div className="container">
-            <div className="max-w-4xl mx-auto">
-              <h1 className="text-4xl md:text-6xl font-bold mb-6">
-                ABOUT SQLSENSE
-              </h1>
-              <p className="text-lg md:text-xl text-muted-foreground mb-8">
-                SQLSense is a premium SQL Query Explainer designed for
-                developers who demand clarity, craftsmanship, and confidence in
-                their database work.
-              </p>
-              <p className="text-base md:text-lg text-muted-foreground">
-                We believe SQL should be understandable. Complex queries
-                shouldn't be intimidating. Our mission is to transform how
-                developers learn, write, and optimize SQL by providing instant,
-                intelligent explanations backed by best practices.
-              </p>
-            </div>
-          </div>
-        </section>
+      <div className="py-10 md:py-16">
+        <div className="container max-w-4xl space-y-12">
+          {/* Intro */}
+          <section className="pb-8 border-b border-[rgba(31,27,22,0.1)]">
+            <h1 className="text-[32px] md:text-[40px] font-medium tracking-[-0.02em] text-[#1f1b16]">
+              About SQLSense
+            </h1>
+            <p className="mt-4 text-[16px] leading-[1.65] text-[#5e554a]">
+              SQLSense is a client-side SQL reading workbench built to make
+              unfamiliar SELECT queries easy to follow without setting up sample
+              schemas or risking production data.
+            </p>
+          </section>
 
-        {/* Features */}
-        <section className="py-16 md:py-24 lg:py-32 border-b-4 border-black">
-          <div className="container">
-            <h2 className="text-3xl md:text-4xl font-bold mb-12">
-              WHY SQLSENSE?
+          {/* How it works */}
+          <section>
+            <h2 className="text-[20px] font-medium text-[#1f1b16] mb-5">
+              How it works
             </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {features.map((feature, idx) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {features.map(feature => {
                 const Icon = feature.icon;
                 return (
-                  <div
-                    key={idx}
-                    className="border-4 border-black bg-white p-8"
-                    style={{ boxShadow: "8px 8px 0px #111111" }}
-                  >
-                    <Icon className="w-8 h-8 text-primary mb-4" />
-                    <h3 className="text-lg font-bold uppercase mb-3">
-                      {feature.title}
-                    </h3>
-                    <p className="text-sm text-muted-foreground">
+                  <div key={feature.title} className="surface-card p-5">
+                    <div className="flex items-center gap-2.5 mb-2.5">
+                      <Icon
+                        className="w-4 h-4 text-[#5e554a] shrink-0"
+                        strokeWidth={1.5}
+                      />
+                      <h3 className="text-[15px] font-medium text-[#1f1b16]">
+                        {feature.title}
+                      </h3>
+                    </div>
+                    <p className="text-[14px] leading-[1.6] text-[#5e554a]">
                       {feature.description}
                     </p>
                   </div>
                 );
               })}
             </div>
-          </div>
-        </section>
+          </section>
 
-        {/* Tech Stack */}
-        <section className="py-16 md:py-24 lg:py-32 border-b-4 border-black">
-          <div className="container">
-            <h2 className="text-3xl md:text-4xl font-bold mb-12">BUILT WITH</h2>
-            <div
-              className="border-4 border-black bg-white p-8"
-              style={{ boxShadow: "8px 8px 0px #111111" }}
-            >
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                {techStack.map((tech, idx) => (
+          {/* Tech Stack */}
+          <section>
+            <h2 className="text-[20px] font-medium text-[#1f1b16] mb-5">
+              Built with
+            </h2>
+            <div className="surface-card p-5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {techStack.map(tech => (
                   <div
-                    key={idx}
-                    className="border-2 border-gray-200 p-4 text-center"
+                    key={tech}
+                    className="rounded-lg bg-[#f7f4ee] border border-[rgba(31,27,22,0.08)] px-3 py-2.5 text-[13px] font-mono text-[#1f1b16]"
                   >
-                    <p className="font-bold text-sm uppercase">{tech}</p>
+                    {tech}
                   </div>
                 ))}
               </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        {/* Creator */}
-        <section className="py-16 md:py-24 lg:py-32 border-b-4 border-black">
-          <div className="container">
-            <div className="max-w-2xl mx-auto">
-              <h2 className="text-3xl md:text-4xl font-bold mb-12">CREATOR</h2>
-              <div
-                className="border-4 border-black bg-white p-8"
-                style={{ boxShadow: "8px 8px 0px #111111" }}
-              >
-                <h3 className="text-2xl font-bold mb-2">Prosun Banerjee</h3>
-                <p className="text-primary font-semibold mb-4">
-                  Software Developer
+          {/* Author */}
+          <section>
+            <h2 className="text-[20px] font-medium text-[#1f1b16] mb-5">
+              Author
+            </h2>
+            <div className="surface-card p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+              <div>
+                <h3 className="text-[18px] font-medium text-[#1f1b16]">
+                  Prosun Banerjee
+                </h3>
+                <p className="text-[14px] text-[#5e554a] mt-1">
+                  Software developer building practical developer tools.
                 </p>
-                <p className="text-base text-muted-foreground mb-6">
-                  I am a passionate software developer who believes in
-                  crafting premium, intentional digital experiences. SQLSense
-                  represents my commitment to building tools that empower
-                  developers to master their craft.
-                </p>
-                <div className="border-t-4 border-black pt-6">
-                  <p className="font-bold text-sm uppercase mb-4 tracking-wider text-muted-foreground">Get in Touch</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <a
-                      href="mailto:prosunbanerjee8@gmail.com"
-                      className="flex items-center justify-center gap-2 border-2 border-black bg-white px-4 py-3 font-semibold text-sm hover:bg-primary hover:text-white transition-colors cursor-pointer"
-                      style={{ boxShadow: "4px 4px 0px #000000" }}
-                    >
-                      <Mail size={16} />
-                      <span>Email</span>
-                    </a>
-                    <a
-                      href="https://github.com/probanjee"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center justify-center gap-2 border-2 border-black bg-white px-4 py-3 font-semibold text-sm hover:bg-primary hover:text-white transition-colors cursor-pointer"
-                      style={{ boxShadow: "4px 4px 0px #000000" }}
-                    >
-                      <Github size={16} />
-                      <span>GitHub</span>
-                    </a>
-                    <a
-                      href="https://www.linkedin.com/in/prosun-banerjee-545942293/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center justify-center gap-2 border-2 border-black bg-white px-4 py-3 font-semibold text-sm hover:bg-primary hover:text-white transition-colors cursor-pointer"
-                      style={{ boxShadow: "4px 4px 0px #000000" }}
-                    >
-                      <Linkedin size={16} />
-                      <span>LinkedIn</span>
-                    </a>
-                  </div>
-                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href="https://probanjee.vercel.app/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-primary h-9 px-3.5 text-[13px]"
+                >
+                  <Globe className="w-4 h-4" strokeWidth={1.5} />
+                  <span>Portfolio</span>
+                </a>
+                <a
+                  href="mailto:prosunbanerjee8@gmail.com"
+                  className="btn-secondary h-9 px-3.5 text-[13px]"
+                >
+                  <Mail className="w-4 h-4" strokeWidth={1.5} />
+                  <span>Email</span>
+                </a>
+                <a
+                  href="https://github.com/probanjee"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-secondary h-9 px-3.5 text-[13px]"
+                >
+                  GitHub
+                </a>
+                <a
+                  href="https://www.linkedin.com/in/prosun-banerjee-545942293/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-secondary h-9 px-3.5 text-[13px]"
+                >
+                  LinkedIn
+                </a>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        {/* Mission Statement */}
-        <section className="bg-primary text-white py-16 md:py-24 lg:py-32 border-b-4 border-black">
-          <div className="container">
-            <div className="max-w-3xl mx-auto text-center">
-              <h2 className="text-3xl md:text-4xl font-bold mb-6">
-                OUR MISSION
+          {/* Closing action */}
+          <section className="surface-card p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h2 className="text-[18px] font-medium text-[#1f1b16]">
+                Try a query in the workbench
               </h2>
-              <p className="text-lg md:text-xl opacity-90">
-                To empower developers worldwide with instant, intelligent SQL
-                explanations that transform confusion into confidence and
-                complexity into clarity.
+              <p className="text-[14px] text-[#5e554a] mt-1">
+                Paste any SELECT query to inspect clauses and execution order.
               </p>
             </div>
-          </div>
-        </section>
-
-        {/* CTA */}
-        <section className="py-16 md:py-24 lg:py-32">
-          <div className="container">
-            <div className="max-w-3xl mx-auto text-center">
-              <h2 className="text-3xl md:text-4xl font-bold mb-6">
-                READY TO MASTER SQL?
-              </h2>
-              <p className="text-lg text-muted-foreground mb-8">
-                Start your SQL learning journey with SQLSense today.
-              </p>
-              <button
-                className="border-4 border-primary bg-primary text-white font-bold uppercase text-sm px-8 py-3 transition-transform duration-150 ease-out cursor-pointer"
-                style={{ boxShadow: "8px 8px 0px #6D28D9" }}
-              >
-                START EXPLAINING
-              </button>
-            </div>
-          </div>
-        </section>
+            <Link href="/" className="btn-primary h-10 px-4 text-[14px]">
+              Open workbench
+            </Link>
+          </section>
+        </div>
       </div>
     </Layout>
   );

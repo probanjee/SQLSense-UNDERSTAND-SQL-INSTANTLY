@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { Menu, X } from "lucide-react";
+import { BrandMark } from "@/components/BrandMark";
 import { useAuth } from "@/features/auth/AuthContext";
 
 interface LayoutProps {
@@ -12,50 +12,46 @@ interface LayoutProps {
 }
 
 export default function Layout({ children, currentPage }: LayoutProps) {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user, signOut } = useAuth();
 
   const navItems = [
-    { label: "Home", path: "/" },
+    { label: "Workbench", path: "/" },
+    { label: "Examples", path: "/examples" },
     { label: "Dashboard", path: "/dashboard" },
     { label: "History", path: "/history" },
-    { label: "Examples", path: "/examples" },
     { label: "About", path: "/about" },
   ];
 
   const isActive = (path: string) => currentPage === path;
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
+    <div className="min-h-screen bg-[#f7f4ee] text-[#1f1b16] flex flex-col">
       {/* Header */}
-      <header className="border-b-4 border-black bg-white sticky top-0 z-40">
-        <div className="container relative flex items-center justify-between h-16 md:h-20">
+      <header className="sticky top-0 z-40 border-b border-[rgba(31,27,22,0.1)] bg-[#fdfbf7]/95 backdrop-blur-sm">
+        <div className="container flex items-center justify-between h-16">
           {/* Logo */}
           <Link
             href="/"
-            className="absolute left-1/2 -translate-x-1/2 md:static md:translate-x-0 flex items-center gap-2 font-bold text-xl md:text-2xl hover:opacity-80 transition-opacity cursor-pointer"
+            className="flex items-center gap-2.5 text-[17px] font-semibold tracking-tight text-[#1f1b16] hover:opacity-80 transition-opacity duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 rounded-md px-1 -ml-1"
           >
-            <Image
-              src="/logo.png"
-              alt="SQLSense - Student Learning Lab Inquiry"
-              width={56}
-              height={56}
-              className="h-[44px] w-[44px] md:h-[56px] md:w-[56px] object-contain"
-              priority
-            />
-            <span className="hidden sm:inline">SQLSense</span>
+            <BrandMark className="w-6 h-6 shrink-0" />
+            <span>SQLSense</span>
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-1">
+          <nav
+            aria-label="Primary"
+            className="hidden md:flex items-center gap-1"
+          >
             {navItems.map(item => (
               <Link
                 key={item.path}
                 href={item.path}
-                className={`px-4 py-2 font-semibold text-sm uppercase transition-all cursor-pointer ${
+                className={`h-9 px-3.5 inline-flex items-center rounded-lg text-[14px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 ${
                   isActive(item.path)
-                    ? "bg-primary text-white border-2 border-primary"
-                    : "text-foreground hover:bg-gray-100"
+                    ? "bg-[#efe9df] text-[#1f1b16]"
+                    : "text-[#5e554a] hover:text-[#1f1b16] hover:bg-[#efe9df]/60"
                 }`}
               >
                 {item.label}
@@ -63,125 +59,108 @@ export default function Layout({ children, currentPage }: LayoutProps) {
             ))}
           </nav>
 
-          {/* Auth Links */}
+          {/* Auth Actions */}
           {user ? (
-            <div className="hidden md:flex items-center gap-4">
-              <span className="text-xs font-mono font-semibold text-muted-foreground border-2 border-black px-2 py-1 bg-gray-100">
+            <div className="hidden md:flex items-center gap-3">
+              <span className="font-mono text-xs text-[#5e554a] bg-[#efe9df] border border-[rgba(31,27,22,0.08)] px-2.5 py-1.5 rounded-md max-w-[210px] truncate">
                 {user.email || user.fullName}
               </span>
               <button
+                type="button"
                 onClick={() => signOut()}
-                className="border-4 border-black bg-white text-black font-bold uppercase text-sm px-4 py-2 transition-transform duration-150 ease-out cursor-pointer"
-                style={{ boxShadow: "4px 4px 0px #111111" }}
-                onMouseEnter={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "2px 2px 0px #111111";
-                }}
-                onMouseLeave={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "4px 4px 0px #111111";
-                }}
+                className="btn-secondary h-9 px-3.5 text-[14px]"
               >
-                Sign Out
+                Sign out
               </button>
             </div>
           ) : (
             <div className="hidden md:flex items-center gap-2">
               <Link
                 href="/sign-in"
-                className="px-4 py-2 text-sm font-semibold uppercase hover:bg-gray-100 transition-colors cursor-pointer"
+                className="h-9 px-3.5 inline-flex items-center text-[14px] font-medium text-[#5e554a] hover:text-[#1f1b16] transition-colors duration-150 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40"
               >
-                Sign In
+                Sign in
               </Link>
-              <Link
-                href="/sign-up"
-                className="border-4 border-primary bg-primary text-white font-bold uppercase text-sm px-4 py-2 inline-block transition-transform duration-150 ease-out cursor-pointer"
-                style={{ boxShadow: "8px 8px 0px #6D28D9" }}
-                onMouseEnter={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "4px 4px 0px #6D28D9";
-                }}
-                onMouseLeave={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "8px 8px 0px #6D28D9";
-                }}
-              >
-                Sign Up
+              <Link href="/sign-up" className="btn-primary h-9 px-4 text-[14px]">
+                Sign up
               </Link>
             </div>
           )}
 
           {/* Mobile Menu Button */}
           <button
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="md:hidden p-2 hover:bg-gray-100 transition-colors cursor-pointer"
-            aria-label="Toggle menu"
+            type="button"
+            onClick={() => setMobileMenuOpen(prev => !prev)}
+            className="md:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg text-[#5e554a] hover:text-[#1f1b16] hover:bg-[#efe9df]/70 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40"
+            aria-label="Toggle navigation menu"
+            aria-expanded={mobileMenuOpen}
           >
-            {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
+            {mobileMenuOpen ? (
+              <X className="w-4 h-4" strokeWidth={1.5} />
+            ) : (
+              <Menu className="w-4 h-4" strokeWidth={1.5} />
+            )}
           </button>
         </div>
 
         {/* Mobile Navigation */}
-        {sidebarOpen && (
-          <nav className="md:hidden border-t-4 border-black bg-white">
-            <div className="container py-4 flex flex-col gap-2">
+        {mobileMenuOpen && (
+          <nav
+            aria-label="Mobile navigation"
+            className="md:hidden border-t border-[rgba(31,27,22,0.1)] bg-[#fdfbf7]"
+          >
+            <div className="container py-4 flex flex-col gap-1">
               {navItems.map(item => (
                 <Link
                   key={item.path}
                   href={item.path}
-                  onClick={() => setSidebarOpen(false)}
-                  className={`block px-4 py-3 font-semibold text-sm uppercase border-l-4 transition-all cursor-pointer ${
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`h-10 px-3 flex items-center rounded-lg text-[14px] font-medium transition-colors duration-150 ${
                     isActive(item.path)
-                      ? "bg-primary text-white border-primary"
-                      : "border-transparent hover:bg-gray-100"
+                      ? "bg-[#efe9df] text-[#1f1b16]"
+                      : "text-[#5e554a] hover:text-[#1f1b16] hover:bg-[#efe9df]/60"
                   }`}
                 >
                   {item.label}
                 </Link>
               ))}
-              {user ? (
-                <div className="flex flex-col gap-2 pt-2 border-t-2 border-gray-200">
-                  <span className="block px-4 py-2 text-xs font-mono font-semibold text-muted-foreground break-all">
-                    Logged in: {user.email || user.fullName}
-                  </span>
-                  <button
-                    onClick={() => {
-                      signOut();
-                      setSidebarOpen(false);
-                    }}
-                    className="block border-4 border-black bg-white text-black font-bold uppercase text-sm px-4 py-2 text-center transition-transform duration-150 ease-out cursor-pointer"
-                    style={{ boxShadow: "4px 4px 0px #111111" }}
-                  >
-                    Sign Out
-                  </button>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2 pt-2 border-t-2 border-gray-200">
-                  <Link
-                    href="/sign-in"
-                    onClick={() => setSidebarOpen(false)}
-                    className="block px-4 py-3 text-sm font-semibold uppercase hover:bg-gray-100 transition-colors cursor-pointer"
-                  >
-                    Sign In
-                  </Link>
-                  <Link
-                    href="/sign-up"
-                    onClick={() => setSidebarOpen(false)}
-                    className="block border-4 border-primary bg-primary text-white font-bold uppercase text-sm px-4 py-2 text-center transition-transform duration-150 ease-out cursor-pointer"
-                    style={{ boxShadow: "8px 8px 0px #6D28D9" }}
-                    onMouseEnter={e => {
-                      (e.currentTarget as HTMLElement).style.boxShadow =
-                        "4px 4px 0px #6D28D9";
-                    }}
-                    onMouseLeave={e => {
-                      (e.currentTarget as HTMLElement).style.boxShadow =
-                        "8px 8px 0px #6D28D9";
-                    }}
-                  >
-                    Sign Up
-                  </Link>
-                </div>
-              )}
+
+              <div className="mt-3 pt-3 border-t border-[rgba(31,27,22,0.1)] flex flex-col gap-2">
+                {user ? (
+                  <>
+                    <span className="px-3 py-1.5 font-mono text-xs text-[#5e554a] break-all">
+                      {user.email || user.fullName}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        signOut();
+                        setMobileMenuOpen(false);
+                      }}
+                      className="btn-secondary h-10 px-4 text-[14px] w-full"
+                    >
+                      Sign out
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      href="/sign-in"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="h-10 px-3 flex items-center justify-center rounded-lg text-[14px] font-medium text-[#5e554a] hover:text-[#1f1b16] hover:bg-[#efe9df]/60 transition-colors duration-150"
+                    >
+                      Sign in
+                    </Link>
+                    <Link
+                      href="/sign-up"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="btn-primary h-10 px-4 text-[14px] w-full"
+                    >
+                      Sign up
+                    </Link>
+                  </>
+                )}
+              </div>
             </div>
           </nav>
         )}
@@ -191,51 +170,55 @@ export default function Layout({ children, currentPage }: LayoutProps) {
       <main className="flex-1">{children}</main>
 
       {/* Footer */}
-      <footer className="border-t-4 border-black bg-white mt-auto">
-        <div className="container py-12 md:py-16">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
-            {/* Brand */}
-            <div className="flex flex-col items-center md:items-start text-center md:text-left">
-              <div className="flex items-center gap-2 mb-2">
-                <Image
-                  src="/logo.png"
-                  alt="SQLSense - Student Learning Lab Inquiry"
-                  width={48}
-                  height={48}
-                  className="h-[36px] w-[36px] md:h-[48px] md:w-[48px] object-contain"
-                />
-                <span className="font-bold text-lg">SQLSense</span>
+      <footer className="border-t border-[rgba(31,27,22,0.1)] bg-[#fdfbf7] mt-auto">
+        <div className="container py-12">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pb-8 border-b border-[rgba(31,27,22,0.08)]">
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <BrandMark className="w-5 h-5" />
+                <span className="font-semibold text-[16px] text-[#1f1b16]">
+                  SQLSense
+                </span>
               </div>
-              <p className="text-sm text-muted-foreground">
-                Understand SQL Instantly. Transform complex queries into clear
-                explanations.
+              <p className="text-[14px] text-[#5e554a] leading-relaxed max-w-xs">
+                Browser-side SQL explanation workbench for reading SELECT
+                queries, execution order, and optimization checks.
               </p>
             </div>
 
-            {/* Links */}
             <div>
-              <h4 className="font-bold text-sm uppercase mb-4">Product</h4>
-              <ul className="space-y-2 text-sm">
+              <h4 className="text-[13px] font-medium text-[#7b7266] mb-3">
+                Navigation
+              </h4>
+              <ul className="space-y-2 text-[14px] text-[#5e554a]">
                 <li>
                   <Link
                     href="/"
-                    className="hover:text-primary transition-colors cursor-pointer"
+                    className="hover:text-[#1f1b16] transition-colors duration-150"
                   >
-                    Home
+                    Workbench
                   </Link>
                 </li>
                 <li>
                   <Link
                     href="/examples"
-                    className="hover:text-primary transition-colors cursor-pointer"
+                    className="hover:text-[#1f1b16] transition-colors duration-150"
                   >
                     Examples
                   </Link>
                 </li>
                 <li>
                   <Link
+                    href="/dashboard"
+                    className="hover:text-[#1f1b16] transition-colors duration-150"
+                  >
+                    Dashboard
+                  </Link>
+                </li>
+                <li>
+                  <Link
                     href="/about"
-                    className="hover:text-primary transition-colors cursor-pointer"
+                    className="hover:text-[#1f1b16] transition-colors duration-150"
                   >
                     About
                   </Link>
@@ -243,68 +226,53 @@ export default function Layout({ children, currentPage }: LayoutProps) {
               </ul>
             </div>
 
-            {/* Creator */}
             <div>
-              <h4 className="font-bold text-sm uppercase mb-4">Creator</h4>
-              <p className="text-sm font-semibold">Prosun Banerjee</p>
-              <p className="text-xs text-muted-foreground mb-1">
+              <h4 className="text-[13px] font-medium text-[#7b7266] mb-3">
+                Author
+              </h4>
+              <p className="text-[14px] font-medium text-[#1f1b16]">
+                Prosun Banerjee
+              </p>
+              <p className="text-[13px] text-[#5e554a] mt-1">
                 <a
                   href="mailto:prosunbanerjee8@gmail.com"
-                  className="hover:text-primary transition-colors cursor-pointer"
+                  className="hover:text-[#1d4ed8] transition-colors duration-150"
                 >
                   prosunbanerjee8@gmail.com
                 </a>
               </p>
-              <div className="flex gap-3 text-xs text-muted-foreground mb-4">
+              <div className="flex items-center gap-4 mt-3 text-[13px] text-[#5e554a]">
+                <a
+                  href="https://probanjee.vercel.app/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#1f1b16] transition-colors duration-150"
+                >
+                  Portfolio
+                </a>
                 <a
                   href="https://github.com/probanjee"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-primary transition-colors font-semibold cursor-pointer"
+                  className="hover:text-[#1f1b16] transition-colors duration-150"
                 >
                   GitHub
                 </a>
-                <span>•</span>
                 <a
                   href="https://www.linkedin.com/in/prosun-banerjee-545942293/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-primary transition-colors font-semibold cursor-pointer"
+                  className="hover:text-[#1f1b16] transition-colors duration-150"
                 >
                   LinkedIn
                 </a>
               </div>
-              {/* <button
-                className="border-4 border-black bg-white text-black font-bold uppercase text-xs px-3 py-2 transition-transform duration-150 ease-out cursor-pointer"
-                style={{ boxShadow: "8px 8px 0px #111111" }}
-                onMouseEnter={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "4px 4px 0px #111111";
-                }}
-                onMouseLeave={e => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "8px 8px 0px #111111";
-                }}
-              >
-                Built for Digital Heroes
-              </button> */}
             </div>
           </div>
 
-          {/* Bottom */}
-          <div className="border-t-2 border-gray-200 pt-8 flex flex-col md:flex-row justify-between items-center text-sm text-muted-foreground">
-            <p>&copy; 2026 SQLSense. All rights reserved.</p>
-            <div className="flex gap-4 mt-4 md:mt-0">
-              <a href="#" className="hover:text-foreground transition-colors">
-                Privacy
-              </a>
-              <a href="#" className="hover:text-foreground transition-colors">
-                Terms
-              </a>
-              <a href="#" className="hover:text-foreground transition-colors">
-                Contact
-              </a>
-            </div>
+          <div className="pt-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 text-[13px] text-[#7b7266]">
+            <p>&copy; 2026 SQLSense. MIT License.</p>
+            <p>Queries are parsed locally in your browser.</p>
           </div>
         </div>
       </footer>

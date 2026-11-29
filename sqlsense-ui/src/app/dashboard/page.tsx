@@ -1,12 +1,22 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import Layout from "@/components/Layout";
-import { BarChart3, Clock, Zap, TrendingUp } from "lucide-react";
-import { useAuth } from "@/features/auth/AuthContext";
-import { fetchSavedQueries, SavedQuery } from "@/features/history/historyService";
 import { toast } from "sonner";
+import Layout from "@/components/Layout";
+import { SqlCodeBlock } from "@/components/SqlCodeBlock";
+import { useAuth } from "@/features/auth/AuthContext";
+import {
+  fetchSavedQueries,
+  SavedQuery,
+} from "@/features/history/historyService";
+
+const COMPLEXITY_BADGES: Record<string, string> = {
+  SIMPLE: "bg-[#f0fdf4] text-[#15803d] border-[#15803d]/20",
+  INTERMEDIATE: "bg-[#fffbeb] text-[#b45309] border-[#b45309]/20",
+  ADVANCED: "bg-[#fef2f2] text-[#b91c1c] border-[#b91c1c]/20",
+};
 
 export default function Dashboard() {
   const { user, loading: authLoading } = useAuth();
@@ -31,20 +41,26 @@ export default function Dashboard() {
     try {
       const data = await fetchSavedQueries();
       setQueries(data);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load dashboard metrics.");
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Failed to load dashboard metrics.";
+      toast.error(message);
     } finally {
       setLoading(false);
     }
   };
 
-  // 1. Calculations for stats
   const totalQueries = queries.length;
 
-  // Mode of complexity
   const getAverageComplexity = () => {
-    if (queries.length === 0) return "N/A";
-    const counts: Record<string, number> = { SIMPLE: 0, INTERMEDIATE: 0, ADVANCED: 0 };
+    if (queries.length === 0) return "None";
+    const counts: Record<string, number> = {
+      SIMPLE: 0,
+      INTERMEDIATE: 0,
+      ADVANCED: 0,
+    };
     queries.forEach(q => {
       const comp = (q.complexity || "").toUpperCase();
       if (counts[comp] !== undefined) {
@@ -53,91 +69,72 @@ export default function Dashboard() {
     });
 
     let maxKey = "SIMPLE";
-    let maxVal = counts["SIMPLE"];
-    if (counts["INTERMEDIATE"] > maxVal) {
+    let maxVal = counts.SIMPLE;
+    if (counts.INTERMEDIATE > maxVal) {
       maxKey = "INTERMEDIATE";
-      maxVal = counts["INTERMEDIATE"];
+      maxVal = counts.INTERMEDIATE;
     }
-    if (counts["ADVANCED"] > maxVal) {
+    if (counts.ADVANCED > maxVal) {
       maxKey = "ADVANCED";
     }
-
-    // Capitalize the result
     return maxKey.charAt(0) + maxKey.slice(1).toLowerCase();
   };
 
-  // Optimization tips count
-  const totalTips = queries.reduce((acc, q) => acc + (q.optimization_tips?.length || 0), 0);
-
-  // Time saved estimation (e.g. 15 minutes / 0.25 hrs per query)
+  const totalTips = queries.reduce(
+    (acc, q) => acc + (q.optimization_tips?.length || 0),
+    0,
+  );
   const timeSavedHrs = totalQueries * 0.25;
-  const timeSavedStr = timeSavedHrs === 0 ? "0 hrs" : `${timeSavedHrs.toFixed(1)} hrs`;
+  const timeSavedStr =
+    timeSavedHrs === 0 ? "0 hrs" : `${timeSavedHrs.toFixed(1)} hrs`;
 
   const stats = [
     {
-      label: "Queries Saved",
+      label: "Queries saved",
       value: String(totalQueries),
-      icon: BarChart3,
-      color: "primary",
+      meta: "In personal history",
     },
     {
-      label: "Average Complexity",
+      label: "Most common tier",
       value: getAverageComplexity(),
-      icon: TrendingUp,
-      color: "secondary",
+      meta: "Across saved queries",
     },
     {
-      label: "Optimization Tips",
+      label: "Optimization notes",
       value: String(totalTips),
-      icon: Zap,
-      color: "primary",
+      meta: "Logged across queries",
     },
     {
-      label: "Estimated Time Saved",
+      label: "Est. review time",
       value: timeSavedStr,
-      icon: Clock,
-      color: "secondary",
+      meta: "At 15 min per query",
     },
   ];
 
-  // Top 4 recent queries
   const recentAnalyses = queries.slice(0, 4);
-
-  // Collections by complexity
-  const simpleCount = queries.filter(q => (q.complexity || "").toUpperCase() === "SIMPLE").length;
-  const intermediateCount = queries.filter(q => (q.complexity || "").toUpperCase() === "INTERMEDIATE").length;
-  const advancedCount = queries.filter(q => (q.complexity || "").toUpperCase() === "ADVANCED").length;
+  const simpleCount = queries.filter(
+    q => (q.complexity || "").toUpperCase() === "SIMPLE",
+  ).length;
+  const intermediateCount = queries.filter(
+    q => (q.complexity || "").toUpperCase() === "INTERMEDIATE",
+  ).length;
+  const advancedCount = queries.filter(
+    q => (q.complexity || "").toUpperCase() === "ADVANCED",
+  ).length;
 
   const savedCollections = [
-    { title: "Simple Queries", count: simpleCount },
-    { title: "Intermediate Queries", count: intermediateCount },
-    { title: "Advanced Queries", count: advancedCount },
+    { title: "Simple", count: simpleCount, barColor: "bg-[#15803d]" },
+    { title: "Intermediate", count: intermediateCount, barColor: "bg-[#b45309]" },
+    { title: "Advanced", count: advancedCount, barColor: "bg-[#b91c1c]" },
   ];
-
-  const getComplexityColor = (complexity: string) => {
-    const compUpper = (complexity || "").toUpperCase();
-    switch (compUpper) {
-      case "SIMPLE":
-        return "bg-green-100 text-green-900 border-green-900";
-      case "INTERMEDIATE":
-        return "bg-amber-100 text-amber-900 border-amber-900";
-      case "ADVANCED":
-        return "bg-red-100 text-red-900 border-red-900";
-      default:
-        return "bg-gray-100 text-gray-900 border-gray-900";
-    }
-  };
 
   const getRelativeTimeString = (isoString: string) => {
     try {
       const date = new Date(isoString);
-      const now = new Date();
-      const diffMs = now.getTime() - date.getTime();
-      const diffSecs = Math.floor(diffMs / 1000);
+      const diffSecs = Math.floor((Date.now() - date.getTime()) / 1000);
       const diffMins = Math.floor(diffSecs / 60);
       const diffHrs = Math.floor(diffMins / 60);
       const diffDays = Math.floor(diffHrs / 24);
-
       if (diffSecs < 60) return "Just now";
       if (diffMins < 60) return `${diffMins}m ago`;
       if (diffHrs < 24) return `${diffHrs}h ago`;
@@ -150,136 +147,140 @@ export default function Dashboard() {
   if (authLoading) {
     return (
       <Layout currentPage="/dashboard">
-        <div className="bg-gray-50 min-h-[calc(100vh-200px)] flex items-center justify-center">
-          <p className="font-bold uppercase text-lg">Loading session...</p>
+        <div className="min-h-[calc(100vh-200px)] flex items-center justify-center">
+          <p className="text-[14px] text-[#5e554a]">Loading session...</p>
         </div>
       </Layout>
     );
   }
 
   if (!user) {
-    return null; // Will redirect
+    return null;
   }
 
   return (
     <Layout currentPage="/dashboard">
-      <div className="bg-gray-50 py-16 md:py-24 lg:py-32 min-h-[calc(100vh-200px)]">
+      <div className="py-10 md:py-14 min-h-[calc(100vh-200px)]">
         <div className="container">
-          {/* Header */}
-          <div className="mb-12">
-            <h1 className="text-4xl md:text-5xl font-bold mb-2">DASHBOARD</h1>
-            <p className="text-lg text-muted-foreground">
-              Your SQL learning and analysis hub
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 pb-6 border-b border-[rgba(31,27,22,0.1)]">
+            <div>
+              <h1 className="text-[32px] font-medium tracking-[-0.02em] text-[#1f1b16]">
+                Dashboard
+              </h1>
+              <p className="mt-1 text-[15px] text-[#5e554a]">
+                Saved query metrics and recent analyses
+              </p>
+            </div>
+            <Link href="/" className="btn-primary h-10 px-4 text-[14px]">
+              New analysis
+            </Link>
           </div>
 
-          {/* Stats Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
-            {stats.map((stat, idx) => {
-              const Icon = stat.icon;
-              return (
-                <div
-                  key={idx}
-                  className="border-4 border-black bg-white p-6"
-                  style={{ boxShadow: "8px 8px 0px #111111" }}
+          {/* Stat Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
+            {stats.map(stat => (
+              <div key={stat.label} className="surface-card p-5">
+                <p className="text-[13px] text-[#5e554a]">{stat.label}</p>
+                <p className="mt-2 text-[28px] leading-none font-medium text-[#1f1b16] tabular-nums">
+                  {stat.value}
+                </p>
+                <p className="mt-2 text-[12px] text-[#7b7266]">{stat.meta}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Main Asymmetric Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-8">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-[18px] font-medium text-[#1f1b16]">
+                  Recent saved queries
+                </h2>
+                <Link
+                  href="/history"
+                  className="text-[13px] font-medium text-[#1d4ed8] hover:underline"
                 >
-                  <div className="flex items-start justify-between mb-4">
-                    <Icon
-                      className={`w-8 h-8 ${stat.color === "primary" ? "text-primary" : "text-secondary"}`}
-                    />
-                  </div>
-                  <p className="text-sm font-semibold uppercase text-muted-foreground mb-2">
-                    {stat.label}
-                  </p>
-                  <p className="text-3xl font-bold">{stat.value}</p>
-                </div>
-              );
-            })}
-          </div>
+                  View all
+                </Link>
+              </div>
 
-          {/* Main Content Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Recent Analyses */}
-            <div className="lg:col-span-2">
-              <h2 className="text-2xl md:text-3xl font-bold mb-6">
-                RECENT SAVED QUERIES
-              </h2>
               <div className="space-y-4">
                 {!loading && recentAnalyses.length > 0 ? (
-                  recentAnalyses.map(analysis => (
-                    <div
-                      key={analysis.id}
-                      className="border-4 border-black bg-white p-6"
-                      style={{ boxShadow: "8px 8px 0px #111111" }}
-                    >
-                      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 mb-4">
-                        <code className="text-xs md:text-sm bg-gray-100 p-3 flex-1 overflow-x-auto border-2 border-gray-200 font-mono break-all">
-                          {analysis.query_text}
-                        </code>
-                        <span
-                          className={`border-2 px-3 py-1 font-bold text-xs uppercase whitespace-nowrap ${getComplexityColor(analysis.complexity)}`}
-                        >
-                          {analysis.complexity}
-                        </span>
+                  recentAnalyses.map(analysis => {
+                    const comp = (analysis.complexity || "").toUpperCase();
+                    return (
+                      <div key={analysis.id} className="surface-card p-5">
+                        <div className="flex items-center justify-between gap-3 mb-3">
+                          <span
+                            className={`text-[12px] font-medium px-2 py-0.5 rounded border ${
+                              COMPLEXITY_BADGES[comp] ||
+                              "bg-[#efe9df] text-[#1f1b16] border-[rgba(31,27,22,0.1)]"
+                            }`}
+                          >
+                            {comp.charAt(0) + comp.slice(1).toLowerCase()}
+                          </span>
+                          <span className="font-mono text-[12px] text-[#7b7266] tabular-nums">
+                            {getRelativeTimeString(analysis.created_at)}
+                          </span>
+                        </div>
+                        <SqlCodeBlock code={analysis.query_text} />
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        Saved {getRelativeTimeString(analysis.created_at)}
-                      </p>
-                    </div>
-                  ))
+                    );
+                  })
                 ) : (
-                  <div
-                    className="border-4 border-black bg-white p-12 text-center"
-                    style={{ boxShadow: "8px 8px 0px #111111" }}
-                  >
-                    <p className="text-lg font-semibold mb-2">
-                      {loading ? "Loading recent queries..." : "No queries saved yet"}
+                  <div className="surface-card p-10 text-center">
+                    <p className="text-[15px] font-medium text-[#1f1b16]">
+                      {loading
+                        ? "Loading saved queries..."
+                        : "No saved queries yet"}
                     </p>
-                    <p className="text-muted-foreground">
-                      {loading ? "Please wait..." : "Your most recent query history will show up here."}
+                    <p className="mt-1 text-[14px] text-[#5e554a]">
+                      {loading
+                        ? "Fetching your query history."
+                        : "Explain a query on the workbench and click Save to keep it here."}
                     </p>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Saved Collections */}
-            <div>
-              <h2 className="text-2xl md:text-3xl font-bold mb-6">
-                QUERIES BY COMPLEXITY
+            <div className="lg:col-span-4">
+              <h2 className="text-[18px] font-medium text-[#1f1b16] mb-4">
+                By complexity
               </h2>
-              <div className="space-y-4">
-                {savedCollections.map((collection, idx) => (
-                  <div
-                    key={idx}
-                    className="border-4 border-black bg-white p-6"
-                    style={{ boxShadow: "8px 8px 0px #111111" }}
-                  >
-                    <h3 className="font-bold text-sm uppercase mb-2">
-                      {collection.title}
-                    </h3>
-                    <p className="text-2xl font-bold text-primary mb-4">
-                      {collection.count}
-                    </p>
-                    <button
-                      onClick={() => {
-                        router.push(`/history?complexity=${collection.title.split(" ")[0]}`);
-                      }}
-                      className="border-4 border-black bg-white text-black font-bold uppercase text-xs px-3 py-2 w-full transition-transform duration-150 ease-out cursor-pointer"
-                      style={{ boxShadow: "4px 4px 0px #111111" }}
-                      onMouseEnter={e => {
-                        (e.currentTarget as HTMLElement).style.boxShadow =
-                          "2px 2px 0px #111111";
-                      }}
-                      onMouseLeave={e => {
-                        (e.currentTarget as HTMLElement).style.boxShadow =
-                          "4px 4px 0px #111111";
-                      }}
-                    >
-                      VIEW
-                    </button>
-                  </div>
-                ))}
+              <div className="surface-card p-5 space-y-5">
+                {savedCollections.map(collection => {
+                  const pct =
+                    totalQueries > 0
+                      ? Math.round((collection.count / totalQueries) * 100)
+                      : 0;
+                  return (
+                    <div key={collection.title}>
+                      <div className="flex items-baseline justify-between text-[14px] mb-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            router.push(
+                              `/history?complexity=${collection.title}`,
+                            )
+                          }
+                          className="font-medium text-[#1f1b16] hover:text-[#1d4ed8] transition-colors duration-150"
+                        >
+                          {collection.title}
+                        </button>
+                        <span className="font-mono text-[13px] text-[#5e554a] tabular-nums">
+                          {collection.count} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-[#efe9df] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${collection.barColor}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>

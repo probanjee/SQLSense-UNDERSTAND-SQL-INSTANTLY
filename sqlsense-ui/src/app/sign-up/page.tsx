@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import Layout from "@/components/Layout";
 import { useAuth } from "@/features/auth/AuthContext";
 import { OAuthButtons } from "@/features/auth/OAuthButtons";
@@ -11,7 +12,6 @@ import {
   getSafeAuthErrorMessage,
   signUpSchema,
 } from "@/features/auth/validation";
-import { toast } from "sonner";
 
 export default function SignUp() {
   const [fullName, setFullName] = useState("");
@@ -69,7 +69,7 @@ export default function SignUp() {
       }
 
       await refreshSession();
-      toast.success("Account created successfully!");
+      toast.success("Account created.");
       router.push("/dashboard");
     } catch (error: unknown) {
       toast.error(
@@ -85,178 +85,151 @@ export default function SignUp() {
 
   return (
     <Layout currentPage="/sign-up">
-      <div className="bg-gray-50 min-h-[calc(100vh-200px)] flex items-center py-12">
+      <div className="min-h-[calc(100vh-200px)] flex items-center py-12">
         <div className="container">
-          <div className="max-w-md mx-auto">
-            <div
-              className="border-4 border-black bg-white p-8"
-              style={{ boxShadow: "8px 8px 0px #111111" }}
-            >
-              <h1 className="text-3xl font-bold mb-2">SIGN UP</h1>
-              <p className="text-muted-foreground mb-8">
-                Join SQLSense and master SQL
-              </p>
+          <div className="max-w-md mx-auto surface-card p-6 md:p-8">
+            <h1 className="text-[28px] font-medium tracking-[-0.02em] text-[#1f1b16]">
+              Create account
+            </h1>
+            <p className="mt-1 text-[14px] text-[#5e554a] mb-6">
+              Save query explanations and track your SQL practice
+            </p>
 
-              <form className="space-y-6" onSubmit={handleSignUp}>
-                {/* Full Name */}
-                <div>
-                  <label
-                    htmlFor="sign-up-full-name"
-                    className="block text-sm font-bold uppercase mb-2"
-                  >
-                    Full Name
-                  </label>
-                  <input
-                    suppressHydrationWarning
-                    id="sign-up-full-name"
-                    name="fullName"
-                    type="text"
-                    autoComplete="name"
-                    maxLength={100}
-                    placeholder="John Doe"
-                    value={fullName}
-                    onChange={e => setFullName(e.target.value)}
-                    className="border-4 border-black bg-white w-full px-4 py-3 text-base font-sans focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
-                </div>
-
-                {/* Email */}
-                <div>
-                  <label
-                    htmlFor="sign-up-email"
-                    className="block text-sm font-bold uppercase mb-2"
-                  >
-                    Email
-                  </label>
-                  <input
-                    suppressHydrationWarning
-                    id="sign-up-email"
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                    maxLength={254}
-                    placeholder="your@email.com"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    className="border-4 border-black bg-white w-full px-4 py-3 text-base font-sans focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
-                </div>
-
-                {/* Password */}
-                <div>
-                  <label
-                    htmlFor="sign-up-password"
-                    className="block text-sm font-bold uppercase mb-2"
-                  >
-                    Password
-                  </label>
-                  <input
-                    suppressHydrationWarning
-                    id="sign-up-password"
-                    name="password"
-                    type="password"
-                    autoComplete="new-password"
-                    maxLength={72}
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    className="border-4 border-black bg-white w-full px-4 py-3 text-base font-sans focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
-                </div>
-
-                {/* Confirm Password */}
-                <div>
-                  <label
-                    htmlFor="sign-up-confirm-password"
-                    className="block text-sm font-bold uppercase mb-2"
-                  >
-                    Confirm Password
-                  </label>
-                  <input
-                    suppressHydrationWarning
-                    id="sign-up-confirm-password"
-                    name="confirmPassword"
-                    type="password"
-                    autoComplete="new-password"
-                    maxLength={72}
-                    placeholder="••••••••"
-                    value={confirmPassword}
-                    onChange={e => setConfirmPassword(e.target.value)}
-                    className="border-4 border-black bg-white w-full px-4 py-3 text-base font-sans focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
-                </div>
-
-                {/* Terms */}
-                <div className="flex items-start gap-2">
-                  <input
-                    suppressHydrationWarning
-                    type="checkbox"
-                    id="terms"
-                    name="terms"
-                    checked={terms}
-                    onChange={e => setTerms(e.target.checked)}
-                    className="w-4 h-4 border-2 border-black cursor-pointer mt-1"
-                    required
-                  />
-                  <label
-                    htmlFor="terms"
-                    className="text-sm font-semibold cursor-pointer select-none"
-                  >
-                    I agree to the Terms of Service and Privacy Policy
-                  </label>
-                </div>
-
-                {/* Sign Up Button */}
-                <button
-                  suppressHydrationWarning
-                  type="submit"
-                  disabled={loading}
-                  className="border-4 border-primary bg-primary text-white font-bold uppercase text-sm px-6 py-3 w-full transition-transform duration-150 ease-out cursor-pointer disabled:opacity-50"
-                  style={{ boxShadow: "8px 8px 0px #6D28D9" }}
-                  onMouseEnter={e => {
-                    if (!loading) {
-                      (e.currentTarget as HTMLElement).style.boxShadow =
-                        "4px 4px 0px #6D28D9";
-                    }
-                  }}
-                  onMouseLeave={e => {
-                    if (!loading) {
-                      (e.currentTarget as HTMLElement).style.boxShadow =
-                        "8px 8px 0px #6D28D9";
-                    }
-                  }}
+            <form className="space-y-4" onSubmit={handleSignUp}>
+              <div>
+                <label
+                  htmlFor="sign-up-full-name"
+                  className="block text-[13px] font-medium text-[#1f1b16] mb-1.5"
                 >
-                  {loading ? "CREATING ACCOUNT..." : "CREATE ACCOUNT"}
-                </button>
-              </form>
-
-              {/* Divider */}
-              <div className="my-6 flex items-center gap-4">
-                <div className="flex-1 border-t-2 border-gray-200"></div>
-                <span className="text-xs font-semibold uppercase text-muted-foreground">
-                  Or
-                </span>
-                <div className="flex-1 border-t-2 border-gray-200"></div>
+                  Full name
+                </label>
+                <input
+                  suppressHydrationWarning
+                  id="sign-up-full-name"
+                  name="fullName"
+                  type="text"
+                  autoComplete="name"
+                  maxLength={100}
+                  placeholder="Prosun Banerjee"
+                  value={fullName}
+                  onChange={e => setFullName(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] px-3.5 text-[14px] text-[#1f1b16] placeholder:text-[#7b7266] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
+                  required
+                />
               </div>
 
-              {/* Social Sign Up */}
-              <OAuthButtons mode="sign-up" disabled={loading} />
-
-              {/* Sign In Link */}
-              <p className="text-center text-sm mt-6">
-                Already have an account?{" "}
-                <Link
-                  href="/sign-in"
-                  className="font-bold text-primary hover:underline"
+              <div>
+                <label
+                  htmlFor="sign-up-email"
+                  className="block text-[13px] font-medium text-[#1f1b16] mb-1.5"
                 >
-                  Sign In
-                </Link>
-              </p>
+                  Email
+                </label>
+                <input
+                  suppressHydrationWarning
+                  id="sign-up-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  maxLength={254}
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] px-3.5 text-[14px] text-[#1f1b16] placeholder:text-[#7b7266] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
+                  required
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="sign-up-password"
+                  className="block text-[13px] font-medium text-[#1f1b16] mb-1.5"
+                >
+                  Password
+                </label>
+                <input
+                  suppressHydrationWarning
+                  id="sign-up-password"
+                  name="password"
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={72}
+                  placeholder="At least 8 characters"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] px-3.5 text-[14px] text-[#1f1b16] placeholder:text-[#7b7266] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
+                  required
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="sign-up-confirm-password"
+                  className="block text-[13px] font-medium text-[#1f1b16] mb-1.5"
+                >
+                  Confirm password
+                </label>
+                <input
+                  suppressHydrationWarning
+                  id="sign-up-confirm-password"
+                  name="confirmPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={72}
+                  placeholder="Re-enter password"
+                  value={confirmPassword}
+                  onChange={e => setConfirmPassword(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] px-3.5 text-[14px] text-[#1f1b16] placeholder:text-[#7b7266] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
+                  required
+                />
+              </div>
+
+              <div className="flex items-start gap-2.5 pt-1">
+                <input
+                  suppressHydrationWarning
+                  type="checkbox"
+                  id="terms"
+                  name="terms"
+                  checked={terms}
+                  onChange={e => setTerms(e.target.checked)}
+                  className="w-4 h-4 rounded border-[rgba(31,27,22,0.3)] accent-[#1d4ed8] cursor-pointer mt-0.5"
+                  required
+                />
+                <label
+                  htmlFor="terms"
+                  className="text-[13px] text-[#5e554a] cursor-pointer select-none"
+                >
+                  I agree to the Terms of Service and Privacy Policy
+                </label>
+              </div>
+
+              <button
+                suppressHydrationWarning
+                type="submit"
+                disabled={loading}
+                className="btn-primary h-10 px-4 w-full text-[14px] disabled:opacity-50"
+              >
+                {loading ? "Creating account..." : "Create account"}
+              </button>
+            </form>
+
+            <div className="my-6 flex items-center gap-3">
+              <div className="flex-1 border-t border-[rgba(31,27,22,0.1)]" />
+              <span className="text-[12px] text-[#7b7266]">or</span>
+              <div className="flex-1 border-t border-[rgba(31,27,22,0.1)]" />
             </div>
+
+            <OAuthButtons mode="sign-up" disabled={loading} />
+
+            <p className="text-center text-[13px] text-[#5e554a] mt-6">
+              Already have an account?{" "}
+              <Link
+                href="/sign-in"
+                className="font-medium text-[#1d4ed8] hover:underline"
+              >
+                Sign in
+              </Link>
+            </p>
           </div>
         </div>
       </div>
