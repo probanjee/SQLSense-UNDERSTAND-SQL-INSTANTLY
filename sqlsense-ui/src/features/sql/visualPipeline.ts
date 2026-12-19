@@ -1,12 +1,14 @@
 import { AnalysisResult, ClauseBreakdown } from "./types";
 
 export type PipelineStageKind =
+  | "cte"
   | "from"
   | "join"
   | "where"
   | "groupby"
   | "having"
   | "select"
+  | "distinct"
   | "orderby"
   | "limit";
 
@@ -25,6 +27,7 @@ export interface VisualStage {
   sortDirection?: "ASC" | "DESC";
   limitValue?: string;
   hasAggregate?: boolean;
+  hasWindow?: boolean;
 }
 
 interface TaggedClause {
@@ -35,6 +38,7 @@ interface TaggedClause {
 
 function classifyClause(clause: string): PipelineStageKind {
   const upper = clause.trim().toUpperCase();
+  if (upper.startsWith("WITH ")) return "cte";
   if (upper.startsWith("FROM ")) return "from";
   if (upper.includes("JOIN ")) return "join";
   if (upper.startsWith("WHERE ")) return "where";
@@ -46,18 +50,24 @@ function classifyClause(clause: string): PipelineStageKind {
 }
 
 const EXECUTION_PRIORITY: Record<PipelineStageKind, number> = {
+  cte: 0,
   from: 1,
   join: 2,
   where: 3,
   groupby: 4,
   having: 5,
   select: 6,
-  orderby: 7,
-  limit: 8,
+  distinct: 7,
+  orderby: 8,
+  limit: 9,
 };
 
 function parseTableName(clause: string, prefixPattern: RegExp): string | undefined {
   const stripped = clause.replace(prefixPattern, "").trim();
+  if (stripped.startsWith("(")) {
+    const aliasMatch = stripped.match(/\)\s+(?:AS\s+)?([a-zA-Z_][\w$]*)/i);
+    return aliasMatch?.[1] || "subquery";
+  }
   const token = stripped.split(/\s+/)[0];
   return token || undefined;
 }
@@ -74,13 +84,23 @@ function extractJoinType(
 }
 
 function extractSelectColumns(clause: string): string[] {
-  const raw = clause.replace(/^SELECT\s+/i, "").trim();
+  const raw = clause.replace(/^SELECT\s+(?:DISTINCT\s+)?/i, "").trim();
   if (!raw) return ["*"];
-  return raw
-    .split(",")
-    .map(part => part.trim())
-    .filter(Boolean)
-    .slice(0, 5);
+  const cols: string[] = [];
+  let current = "";
+  let depth = 0;
+  for (const ch of raw) {
+    if (ch === "(") depth += 1;
+    else if (ch === ")" && depth > 0) depth -= 1;
+    if (ch === "," && depth === 0) {
+      if (current.trim()) cols.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  if (current.trim()) cols.push(current.trim());
+  return cols.slice(0, 5);
 }
 
 /**
@@ -91,15 +111,30 @@ export function buildVisualPipeline(analysis: AnalysisResult | null): VisualStag
     return [];
   }
 
-  const hasAggregate = (analysis.flowSteps ?? []).some(step =>
-    step.toUpperCase().includes("AGGREGATE"),
-  );
+  const flowUpper = (analysis.flowSteps ?? []).map(step => step.toUpperCase());
+  const hasAggregate = flowUpper.some(step => step.includes("AGGREGATE"));
+  const hasWindow = flowUpper.some(step => step.includes("WINDOW"));
 
-  const tagged: TaggedClause[] = analysis.breakdown.map((item, idx) => ({
-    writtenPosition: idx + 1,
-    kind: classifyClause(item.clause),
-    item,
-  }));
+  const tagged: TaggedClause[] = [];
+  analysis.breakdown.forEach((item, idx) => {
+    const writtenPosition = idx + 1;
+    const kind = classifyClause(item.clause);
+    tagged.push({ writtenPosition, kind, item });
+    if (
+      kind === "select" &&
+      item.clause.trim().toUpperCase().startsWith("SELECT DISTINCT ")
+    ) {
+      tagged.push({
+        writtenPosition,
+        kind: "distinct",
+        item: {
+          clause: "DISTINCT",
+          meaning:
+            "Removes duplicate rows from the projected output so each combination appears once.",
+        },
+      });
+    }
+  });
 
   tagged.sort((a, b) => {
     const diff = EXECUTION_PRIORITY[a.kind] - EXECUTION_PRIORITY[b.kind];
@@ -116,6 +151,22 @@ export function buildVisualPipeline(analysis: AnalysisResult | null): VisualStag
     const stepNumber = idx + 1;
 
     switch (kind) {
+      case "cte": {
+        const cteMatch = item.clause.match(
+          /^WITH\s+(?:RECURSIVE\s+)?([a-zA-Z_][\w$]*)/i,
+        );
+        const cteName = cteMatch?.[1];
+        return {
+          stepNumber,
+          writtenPosition,
+          kind,
+          badge: cteName ? `WITH ${cteName}` : "WITH CTE",
+          title: "Prepare temporary CTE result",
+          clause: item.clause,
+          meaning: item.meaning,
+          primaryTable: cteName,
+        };
+      }
       case "from":
         return {
           stepNumber,
@@ -178,19 +229,45 @@ export function buildVisualPipeline(analysis: AnalysisResult | null): VisualStag
           clause: item.clause,
           meaning: item.meaning,
         };
-      case "select":
+      case "select": {
+        const badge =
+          hasAggregate && hasWindow
+            ? "SELECT + AGG + WIN"
+            : hasWindow
+              ? "SELECT + WINDOW"
+              : hasAggregate
+                ? "SELECT + AGG"
+                : "SELECT";
+        const title =
+          hasAggregate && hasWindow
+            ? "Compute aggregates, windows & project"
+            : hasWindow
+              ? "Evaluate window functions & project"
+              : hasAggregate
+                ? "Compute aggregates & project"
+                : "Project output columns";
         return {
           stepNumber,
           writtenPosition,
           kind,
-          badge: hasAggregate ? "SELECT + AGG" : "SELECT",
-          title: hasAggregate
-            ? "Compute aggregates & project"
-            : "Project output columns",
+          badge,
+          title,
           clause: item.clause,
           meaning: item.meaning,
           columns: extractSelectColumns(item.clause),
           hasAggregate,
+          hasWindow,
+        };
+      }
+      case "distinct":
+        return {
+          stepNumber,
+          writtenPosition,
+          kind,
+          badge: "DISTINCT",
+          title: "Remove duplicate rows",
+          clause: item.clause,
+          meaning: item.meaning,
         };
       case "orderby": {
         const sortDirection = item.clause.toUpperCase().includes("DESC")

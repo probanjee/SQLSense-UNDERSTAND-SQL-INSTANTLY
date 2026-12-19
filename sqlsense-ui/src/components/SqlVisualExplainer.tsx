@@ -15,6 +15,99 @@ interface SqlVisualExplainerProps {
 
 function StageDiagram({ stage }: { stage: VisualStage }) {
   switch (stage.kind) {
+    case "cte": {
+      const cteName = stage.primaryTable || "cte_result";
+      return (
+        <svg
+          viewBox="0 0 320 176"
+          className="w-full h-auto"
+          role="img"
+          aria-label={`Diagram showing CTE ${cteName} computed before outer query`}
+        >
+          <rect
+            x="22"
+            y="22"
+            width="130"
+            height="128"
+            rx="8"
+            fill="#fdfbf7"
+            stroke="#1f1b16"
+            strokeOpacity="0.22"
+          />
+          <rect
+            x="22"
+            y="22"
+            width="130"
+            height="28"
+            rx="8"
+            fill="#efe9df"
+          />
+          <text
+            x="34"
+            y="40"
+            fontSize="10.5"
+            fontFamily="var(--font-mono)"
+            fontWeight="500"
+            fill="#1f1b16"
+          >
+            WITH {cteName.slice(0, 12)}
+          </text>
+          {[0, 1, 2].map(row => (
+            <rect
+              key={row}
+              x="34"
+              y={64 + row * 24}
+              width="106"
+              height="14"
+              rx="4"
+              fill="#dbeafe"
+              stroke="#1d4ed8"
+              strokeOpacity="0.35"
+            />
+          ))}
+          <path
+            d="M164 86 H204 M198 80 L206 86 L198 92"
+            stroke="#1d4ed8"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <rect
+            x="216"
+            y="40"
+            width="82"
+            height="92"
+            rx="8"
+            fill="#eff6ff"
+            stroke="#1d4ed8"
+            strokeOpacity="0.45"
+          />
+          <text
+            x="257"
+            y="82"
+            textAnchor="middle"
+            fontSize="10.5"
+            fontFamily="var(--font-mono)"
+            fontWeight="500"
+            fill="#1d4ed8"
+          >
+            {cteName.slice(0, 11)}
+          </text>
+          <text
+            x="257"
+            y="99"
+            textAnchor="middle"
+            fontSize="9.5"
+            fontFamily="var(--font-mono)"
+            fill="#5e554a"
+          >
+            temp rows
+          </text>
+        </svg>
+      );
+    }
+
     case "from": {
       const table = stage.primaryTable || "table";
       return (
@@ -501,6 +594,90 @@ function StageDiagram({ stage }: { stage: VisualStage }) {
               </g>
             );
           })}
+        </svg>
+      );
+    }
+
+    case "distinct": {
+      return (
+        <svg
+          viewBox="0 0 320 176"
+          className="w-full h-auto"
+          role="img"
+          aria-label="Diagram showing DISTINCT removing duplicate rows"
+        >
+          {[
+            { y: 24, label: "A", dup: false },
+            { y: 54, label: "A (dup)", dup: true },
+            { y: 84, label: "B", dup: false },
+            { y: 114, label: "B (dup)", dup: true },
+          ].map((row, idx) => (
+            <g key={idx}>
+              <rect
+                x="26"
+                y={row.y}
+                width="96"
+                height="20"
+                rx="5"
+                fill={row.dup ? "#efe9df" : "#dbeafe"}
+                stroke={row.dup ? "#1f1b16" : "#1d4ed8"}
+                strokeOpacity={row.dup ? "0.18" : "0.45"}
+                strokeDasharray={row.dup ? "3 3" : undefined}
+              />
+              <text
+                x="74"
+                y={row.y + 14}
+                textAnchor="middle"
+                fontSize="10"
+                fontFamily="var(--font-mono)"
+                fill={row.dup ? "#7b7266" : "#1d4ed8"}
+              >
+                {row.label}
+              </text>
+            </g>
+          ))}
+          <path
+            d="M138 86 H176 M170 80 L178 86 L170 92"
+            stroke="#1d4ed8"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <rect
+            x="192"
+            y="38"
+            width="102"
+            height="96"
+            rx="8"
+            fill="#fdfbf7"
+            stroke="#1f1b16"
+            strokeOpacity="0.18"
+          />
+          {[0, 1].map(idx => (
+            <g key={idx}>
+              <rect
+                x="206"
+                y={58 + idx * 34}
+                width="74"
+                height="22"
+                rx="5"
+                fill="#dbeafe"
+                stroke="#1d4ed8"
+                strokeOpacity="0.45"
+              />
+              <text
+                x="243"
+                y={73 + idx * 34}
+                textAnchor="middle"
+                fontSize="10"
+                fontFamily="var(--font-mono)"
+                fill="#1d4ed8"
+              >
+                {idx === 0 ? "unique A" : "unique B"}
+              </text>
+            </g>
+          ))}
         </svg>
       );
     }

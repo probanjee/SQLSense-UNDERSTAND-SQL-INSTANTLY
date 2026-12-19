@@ -1,81 +1,215 @@
+import {
+  extractIdentifierName,
+  getLimitValues,
+  inspectSqlFeatures,
+  unwrapSelectAst,
+} from "./astUtils";
+
+function collectWhereBaseColumns(
+  expr: any,
+  virtualTables: Set<string>,
+  computedAliases: Set<string>,
+  baseCols: string[],
+  computedRefs: string[],
+) {
+  if (!expr || typeof expr !== "object") return;
+  if (unwrapSelectAst(expr)) return;
+
+  if (expr.type === "column_ref") {
+    const table = extractIdentifierName(expr.table);
+    const col = extractIdentifierName(expr.column);
+    if (!col || col === "*") return;
+
+    const full = table ? `${table}.${col}` : col;
+    if (
+      (table && virtualTables.has(table.toLowerCase())) ||
+      computedAliases.has(col.toLowerCase())
+    ) {
+      computedRefs.push(full);
+    } else {
+      baseCols.push(full);
+    }
+    return;
+  }
+
+  if (expr.left) {
+    collectWhereBaseColumns(expr.left, virtualTables, computedAliases, baseCols, computedRefs);
+  }
+  if (expr.right) {
+    collectWhereBaseColumns(expr.right, virtualTables, computedAliases, baseCols, computedRefs);
+  }
+  if (expr.expr) {
+    collectWhereBaseColumns(expr.expr, virtualTables, computedAliases, baseCols, computedRefs);
+  }
+}
+
 export function getOptimizationTips(ast: any): string[] {
   const tips: string[] = [];
+  const features = inspectSqlFeatures(ast);
+
+  const aliasToSource = new Map<string, string>();
+  const virtualTables = new Set<string>([
+    ...features.cteNames,
+    ...features.derivedTableAliases,
+  ]);
+
+  if (Array.isArray(ast.from)) {
+    for (const item of ast.from) {
+      const tbl = extractIdentifierName(item.table);
+      const alias = extractIdentifierName(item.as);
+      const isVirtual =
+        Boolean(unwrapSelectAst(item.expr)) ||
+        (tbl && features.cteNames.has(tbl.toLowerCase()));
+      if (isVirtual && alias) {
+        virtualTables.add(alias.toLowerCase());
+      } else if (tbl && alias) {
+        aliasToSource.set(alias.toLowerCase(), tbl);
+      }
+    }
+  }
 
   // 1. SELECT *
   let hasSelectAll = false;
-  if (ast.columns) {
-    if (Array.isArray(ast.columns)) {
-      for (const col of ast.columns) {
-        if (col.expr && col.expr.type === "column_ref" && col.expr.column === "*") {
-          hasSelectAll = true;
-          break;
-        }
+  if (ast.columns === "*") {
+    hasSelectAll = true;
+  } else if (Array.isArray(ast.columns)) {
+    for (const col of ast.columns) {
+      const colName = extractIdentifierName(col.expr?.column);
+      if (col.expr?.type === "column_ref" && colName === "*") {
+        hasSelectAll = true;
+        break;
       }
-    } else if (ast.columns === "*") {
-      hasSelectAll = true;
     }
   }
-
   if (hasSelectAll) {
-    tips.push("Avoid using 'SELECT *'. Specify explicit column names to reduce network payload and improve query performance.");
+    tips.push(
+      "Avoid using 'SELECT *'. Specify explicit column names to reduce network payload and enable covering indexes.",
+    );
   }
 
-  // 2. JOINs
-  if (ast.from && Array.isArray(ast.from)) {
-    const mainTable = ast.from[0]?.table || "primary table";
+  // 2. CTE-aware guidance
+  if (features.hasCte) {
+    tips.push(
+      "CTEs materialize or inline intermediate result sets before the outer query runs; push selective base-table WHERE filters inside the CTE when possible.",
+    );
+  }
+
+  // 3. JOIN guidance (skip index advice for virtual CTE/derived tables)
+  if (Array.isArray(ast.from)) {
+    const mainTable = extractIdentifierName(ast.from[0]?.table) || "primary table";
     for (const fromItem of ast.from) {
-      if (fromItem.join) {
-        // Suggest LEFT vs INNER JOIN check
-        if (fromItem.join.toUpperCase().includes("LEFT")) {
-          tips.push(`Verify if ${fromItem.join} on '${fromItem.table}' is required. If all matching records are guaranteed to exist, an INNER JOIN is more performant.`);
+      if (!fromItem.join) continue;
+      const joinTable = extractIdentifierName(fromItem.table);
+      if (String(fromItem.join).toUpperCase().includes("LEFT")) {
+        tips.push(
+          `Verify if ${fromItem.join} on '${joinTable || "subquery"}' is required. If matching records are guaranteed to exist, an INNER JOIN is often faster.`,
+        );
+      }
+      if (
+        fromItem.on?.type === "binary_expr" &&
+        fromItem.on.operator === "=" &&
+        fromItem.on.left?.type === "column_ref" &&
+        fromItem.on.right?.type === "column_ref"
+      ) {
+        const leftTbl = extractIdentifierName(fromItem.on.left.table) || mainTable;
+        const leftCol = extractIdentifierName(fromItem.on.left.column);
+        const rightTbl = extractIdentifierName(fromItem.on.right.table) || joinTable;
+        const rightCol = extractIdentifierName(fromItem.on.right.column);
+
+        const realTargets: string[] = [];
+        if (leftTbl && leftCol && !virtualTables.has(leftTbl.toLowerCase())) {
+          realTargets.push(`'${leftTbl}.${leftCol}'`);
         }
-        // Suggest indexes on join keys
-        if (fromItem.on && fromItem.on.type === "binary_expr" && fromItem.on.operator === "=") {
-          const left = fromItem.on.left;
-          const right = fromItem.on.right;
-          if (left && left.type === "column_ref" && right && right.type === "column_ref") {
-            const leftTable = left.table || mainTable;
-            const rightTable = right.table || fromItem.table;
-            tips.push(`Add an index on '${leftTable}.${left.column}' and '${rightTable}.${right.column}' to speed up the JOIN execution.`);
-          }
+        if (rightTbl && rightCol && !virtualTables.has(rightTbl.toLowerCase())) {
+          realTargets.push(`'${rightTbl}.${rightCol}'`);
+        }
+        if (realTargets.length > 0) {
+          tips.push(
+            `Ensure indexes exist on ${realTargets.join(" and ")} to speed up JOIN lookups.`,
+          );
         }
       }
     }
   }
 
-  // 3. WHERE clause indexes
+  // 4. WHERE filters (separate real base-table columns from computed CTE/window columns)
   if (ast.where) {
-    const whereColumns: string[] = [];
-    function collectColumns(expr: any) {
-      if (!expr) return;
-      if (expr.type === "column_ref") {
-        const tbl = expr.table ? `${expr.table}.` : "";
-        whereColumns.push(`${tbl}${expr.column}`);
-      }
-      if (expr.left) collectColumns(expr.left);
-      if (expr.right) collectColumns(expr.right);
+    const baseCols: string[] = [];
+    const computedRefs: string[] = [];
+    collectWhereBaseColumns(
+      ast.where,
+      virtualTables,
+      features.computedAliases,
+      baseCols,
+      computedRefs,
+    );
+
+    if (baseCols.length > 0) {
+      const uniqueCols = [...new Set(baseCols)];
+      tips.push(
+        `Consider adding indexes on base-table columns used in WHERE filters: ${uniqueCols.map(c => `'${c}'`).join(", ")}.`,
+      );
     }
-    collectColumns(ast.where);
-    if (whereColumns.length > 0) {
-      const uniqueCols = [...new Set(whereColumns)];
-      tips.push(`Consider adding indexes on columns used in the WHERE filters: ${uniqueCols.map(c => `'${c}'`).join(", ")}.`);
+    if (computedRefs.length > 0) {
+      const uniqueComp = [...new Set(computedRefs)];
+      tips.push(
+        `Filtering on computed or CTE columns (${uniqueComp.map(c => `'${c}'`).join(", ")}) happens after the CTE/window calculation and cannot use a direct table index.`,
+      );
     }
   }
 
-  // 4. LIMIT
-  if (!ast.limit) {
-    tips.push("Consider adding a LIMIT clause if you only need a subset of the results, preventing large memory overhead on the database server.");
+  // 5. Window function guidance
+  if (features.hasWindowFunction) {
+    const sortCols = features.windowFunctions.flatMap(w => [
+      ...w.partitionCols,
+      ...w.orderCols,
+    ]);
+    const uniqueSortCols = [...new Set(sortCols)].filter(
+      c => !features.computedAliases.has(c.toLowerCase()),
+    );
+    if (uniqueSortCols.length > 0) {
+      tips.push(
+        `Window functions sort or partition rows without collapsing them; an index covering (${uniqueSortCols.map(c => `'${c}'`).join(", ")}) can avoid an in-memory sort.`,
+      );
+    } else {
+      tips.push(
+        "Window functions require sorting or partitioning across rows; keep input sets small by filtering rows before the window step.",
+      );
+    }
   }
 
-  // 5. HAVING
+  // 6. Subqueries
+  if (features.hasSubquery) {
+    tips.push(
+      "Review subqueries in WHERE or FROM clauses; ensure lookup columns inside the subquery are indexed, or consider a JOIN/EXISTS rewrite if cardinality is large.",
+    );
+  }
+
+  // 7. DISTINCT
+  if (features.hasDistinct) {
+    tips.push(
+      "DISTINCT adds a sort or hash deduplication step; confirm duplicates aren't caused by an under-constrained JOIN.",
+    );
+  }
+
+  // 8. LIMIT
+  if (getLimitValues(ast).length === 0) {
+    tips.push(
+      "Consider adding a LIMIT clause if you only need a subset of rows, reducing memory and network transfer.",
+    );
+  }
+
+  // 9. HAVING
   if (ast.having) {
-    tips.push("Ensure the HAVING clause is only used to filter aggregated functions (e.g. COUNT, SUM). Row-level filters should be moved to the WHERE clause for better performance.");
+    tips.push(
+      "Ensure HAVING only filters aggregated values (e.g. COUNT, SUM); move plain row conditions to WHERE so they filter earlier.",
+    );
   }
 
-  // Fallback defaults
   if (tips.length === 0) {
-    tips.push("Monitor query execution plan (using EXPLAIN) to check for sequential scans.");
-    tips.push("Ensure statistics on the target tables are up to date.");
+    tips.push(
+      "Inspect the database execution plan (EXPLAIN ANALYZE) to verify index usage and scan cost.",
+    );
   }
 
   return tips;

@@ -134,6 +134,23 @@ export default function SignIn() {
                   className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] px-3.5 text-[14px] text-[#1f1b16] placeholder:text-[#7b7266] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
                   required
                 />
+                <details className="mt-2">
+                  <summary className="list-none cursor-pointer text-[12px] font-medium text-[#1d4ed8] hover:underline w-fit">
+                    Forgot password?
+                  </summary>
+                  <p className="mt-2 p-3 rounded-lg border border-[rgba(31,27,22,0.12)] bg-[#f7f4ee] text-[12px] leading-[1.55] text-[#5e554a]">
+                    Automated password reset emails are not enabled on this
+                    deployment. If you joined with GitHub or Google, sign in
+                    with that provider below. Otherwise email{" "}
+                    <a
+                      href="mailto:prosunbanerjee8@gmail.com"
+                      className="font-medium text-[#1d4ed8] hover:underline"
+                    >
+                      prosunbanerjee8@gmail.com
+                    </a>{" "}
+                    for recovery assistance.
+                  </p>
+                </details>
               </div>
 
               <button

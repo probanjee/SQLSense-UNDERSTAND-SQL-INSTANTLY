@@ -31,4 +31,18 @@ describe("SQL visual pipeline builder", () => {
     expect(buildVisualPipeline(null)).toEqual([]);
     expect(buildVisualPipeline(analyzeSql("DROP TABLE users;"))).toEqual([]);
   });
+
+  it("includes CTE and DISTINCT stages in execution order for advanced queries", () => {
+    const analysis = analyzeSql(
+      "WITH paid AS (SELECT user_id, total FROM orders WHERE status = 'paid') SELECT DISTINCT user_id, ROW_NUMBER() OVER (ORDER BY total DESC) AS rn FROM paid;",
+    );
+    const stages = buildVisualPipeline(analysis);
+
+    expect(stages[0].kind).toBe("cte");
+    expect(stages.some(s => s.kind === "select" && s.hasWindow)).toBe(true);
+    expect(stages.some(s => s.kind === "distinct")).toBe(true);
+    const selectIdx = stages.findIndex(s => s.kind === "select");
+    const distinctIdx = stages.findIndex(s => s.kind === "distinct");
+    expect(distinctIdx).toBe(selectIdx + 1);
+  });
 });

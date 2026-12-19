@@ -223,6 +223,22 @@ export default function Layout({ children, currentPage }: LayoutProps) {
                     About
                   </Link>
                 </li>
+                <li>
+                  <Link
+                    href="/privacy"
+                    className="hover:text-[#1f1b16] transition-colors duration-150"
+                  >
+                    Privacy
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/terms"
+                    className="hover:text-[#1f1b16] transition-colors duration-150"
+                  >
+                    Terms
+                  </Link>
+                </li>
               </ul>
             </div>
 

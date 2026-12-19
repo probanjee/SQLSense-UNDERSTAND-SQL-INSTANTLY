@@ -16,4 +16,5 @@ export interface AnalysisResult {
   confidence?: number;
   optimizationTips?: string[];
   flowSteps?: string[];
+  warnings?: string[];
 }

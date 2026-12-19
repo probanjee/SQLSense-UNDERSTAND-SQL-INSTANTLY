@@ -199,7 +199,20 @@ export default function SignUp() {
                   htmlFor="terms"
                   className="text-[13px] text-[#5e554a] cursor-pointer select-none"
                 >
-                  I agree to the Terms of Service and Privacy Policy
+                  I agree to the{" "}
+                  <Link
+                    href="/terms"
+                    className="font-medium text-[#1d4ed8] hover:underline"
+                  >
+                    Terms of Service
+                  </Link>{" "}
+                  and{" "}
+                  <Link
+                    href="/privacy"
+                    className="font-medium text-[#1d4ed8] hover:underline"
+                  >
+                    Privacy Policy
+                  </Link>
                 </label>
               </div>
 

@@ -12,6 +12,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { saveQuery } from "@/features/history/historyService";
 import { analyzeSql } from "@/features/sql/analyzeSql";
 import { AnalysisResult, ComplexityLevel } from "@/features/sql/types";
+import { buildVisualPipeline } from "@/features/sql/visualPipeline";
 
 const SAMPLES = [
   `SELECT u.name,
@@ -32,6 +33,15 @@ HAVING AVG(price) > 50;`,
 FROM users
 WHERE age > 18
 LIMIT 5;`,
+  `WITH paid_orders AS (
+  SELECT user_id, total
+  FROM orders
+  WHERE status = 'paid' AND deleted_at IS NULL
+)
+SELECT user_id,
+  total,
+  ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY total DESC) AS rn
+FROM paid_orders;`,
 ];
 
 const COMPLEXITY_BADGE_STYLES: Record<ComplexityLevel, string> = {
@@ -130,9 +140,8 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const executionSteps = (analysis?.flowSteps ?? []).filter(
-    step => step !== "↓",
-  );
+  const visualStages = buildVisualPipeline(analysis);
+  const stepCount = visualStages.length;
   const clauseCount = analysis?.breakdown?.length ?? 0;
   const optimizationCount = analysis?.optimizationTips?.length ?? 0;
 
@@ -202,6 +211,25 @@ export default function Home() {
                   <p className="text-[15px] leading-[1.6] text-[#1f1b16]">
                     {analysis.explanation}
                   </p>
+                  {analysis.warnings && analysis.warnings.length > 0 && (
+                    <div
+                      role="note"
+                      className="mt-4 rounded-lg border border-[#b45309]/25 bg-[#fffbeb] p-3 text-[13px] leading-[1.5] text-[#92400e]"
+                    >
+                      <div className="flex items-center gap-1.5 font-medium mb-1">
+                        <AlertTriangle
+                          className="w-3.5 h-3.5 shrink-0"
+                          strokeWidth={1.5}
+                        />
+                        <span>Parser coverage notice</span>
+                      </div>
+                      <ul className="space-y-1 list-disc list-inside">
+                        {analysis.warnings.map((warning, idx) => (
+                          <li key={idx}>{warning}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -340,7 +368,7 @@ export default function Home() {
                     <div>
                       <p className="text-[12px] text-[#7b7266]">Steps</p>
                       <p className="text-[22px] font-medium text-[#1f1b16] tabular-nums mt-0.5">
-                        {executionSteps.length}
+                        {stepCount}
                       </p>
                     </div>
                     <div>
