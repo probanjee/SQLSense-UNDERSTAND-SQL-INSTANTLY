@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
-import { BrandMark } from "@/components/BrandMark";
 import { useAuth } from "@/features/auth/AuthContext";
 
 interface LayoutProps {
@@ -33,10 +33,18 @@ export default function Layout({ children, currentPage }: LayoutProps) {
           {/* Logo */}
           <Link
             href="/"
-            className="flex items-center gap-2.5 text-[17px] font-semibold tracking-tight text-[#1f1b16] hover:opacity-80 transition-opacity duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 rounded-md px-1 -ml-1"
+            aria-label="SQLSense home"
+            className="flex items-center hover:opacity-85 transition-opacity duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 rounded-md px-1 -ml-1"
           >
-            <BrandMark className="w-6 h-6 shrink-0" />
-            <span>SQLSense</span>
+            <Image
+              src="/logo.png"
+              alt="SQLSense"
+              width={154}
+              height={28}
+              unoptimized
+              priority
+              className="h-7 w-auto"
+            />
           </Link>
 
           {/* Desktop Navigation */}
@@ -174,11 +182,15 @@ export default function Layout({ children, currentPage }: LayoutProps) {
         <div className="container py-12">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pb-8 border-b border-[rgba(31,27,22,0.08)]">
             <div>
-              <div className="flex items-center gap-2 mb-3">
-                <BrandMark className="w-5 h-5" />
-                <span className="font-semibold text-[16px] text-[#1f1b16]">
-                  SQLSense
-                </span>
+              <div className="mb-3">
+                <Image
+                  src="/logo.png"
+                  alt="SQLSense"
+                  width={132}
+                  height={24}
+                  unoptimized
+                  className="h-6 w-auto"
+                />
               </div>
               <p className="text-[14px] text-[#5e554a] leading-relaxed max-w-xs">
                 Browser-side SQL explanation workbench for reading SELECT

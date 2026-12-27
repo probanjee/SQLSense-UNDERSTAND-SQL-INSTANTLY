@@ -22,36 +22,33 @@ SQL learners often need to understand unfamiliar queries without creating sample
 - Email/password, GitHub OAuth, and Google OAuth authentication with signed HttpOnly session cookies
 - Per-user saved-query history stored in MongoDB (Mongoose) and scoped to the authenticated user
 - Dashboard statistics derived from saved queries
-- Responsive Neo-Brutalist interface
+- Interactive visual execution pipeline explaining planner evaluation stages
+- Support for CTEs (`WITH`), subqueries, window functions, `DISTINCT`, `JOIN ... USING`, and `LIMIT / OFFSET`
+- Warm-paper editorial workbench with VS Code Dark+ SQL syntax highlighting
 
 ## Tech stack
 
-- Next.js 15 App Router, React 19, and TypeScript
-- Tailwind CSS v4 and shadcn/ui primitives
-- `node-sql-parser` for AST generation
+- Next.js 16 App Router, React 19, and TypeScript
+- Tailwind CSS v4 and minimal Radix UI / Sonner primitives
+- `node-sql-parser` (MySQL + PostgreSQL dialect builds) for AST generation
 - Zod for runtime validation
 - MongoDB Atlas + Mongoose for user and saved-query persistence
 - `jose` + `bcryptjs` + OAuth 2.0 (PKCE) for authentication
 - Vitest for unit tests
 - Vercel for deployment
 
-## Screenshots
-
-> Add production screenshots here before the final public submission.
-
-- Homepage and SQL explanation
-- Authentication pages
-- Dashboard
-- Saved-query history
-
 ## Repository structure
 
 ```text
 .
 ├── sqlsense-ui/          # Deployable Next.js application
-│   ├── src/app/          # App Router pages & API routes
-│   ├── src/features/     # Auth, SQL analysis, and history logic
-│   ├── src/lib/          # MongoDB connection & auth/session helpers
+│   ├── eslint.config.mjs # Flat ESLint configuration
+│   ├── next.config.ts    # Security headers & build config
+│   ├── public/logo.png   # Horizontal SQLSense brand logo
+│   ├── src/app/          # App Router pages (workbench, examples, dashboard, history, privacy, terms) & API routes
+│   ├── src/components/   # Shared Layout, BrandMark, SqlCodeEditor, and SqlVisualExplainer
+│   ├── src/features/     # Auth, SQL analysis engine, and history logic
+│   ├── src/lib/          # MongoDB connection & auth/rate-limit helpers
 │   ├── src/models/       # Mongoose User and SavedQuery schemas
 │   └── .env.example      # Environment variable template
 ├── LICENSE
@@ -203,7 +200,8 @@ Add all environment variables (`MONGODB_URI`, `AUTH_SECRET`, `GITHUB_CLIENT_ID`,
 - User SQL is rendered as escaped React text and is never executed.
 - Saved-query payloads and ObjectIds are validated with Zod.
 - Passwords are hashed with `bcryptjs` and sessions use signed `HttpOnly` JWT cookies.
-- OAuth 2.0 flows use signed CSRF `state` cookies and PKCE (`S256`) and require verified provider emails.
+- OAuth 2.0 flows use signed CSRF `state` cookies and PKCE (`S256`), require verified provider emails, and block pre-hijacking onto unverified email/password accounts.
+- Authentication and query persistence routes apply request rate limiting and bounded history queries (`GET /api/queries` defaults to 100 items, max 200).
 - Database queries are strictly scoped to the authenticated `session.id`.
 - Database/provider details are not exposed in public error messages.
 
