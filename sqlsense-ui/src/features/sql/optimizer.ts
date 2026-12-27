@@ -5,10 +5,32 @@ import {
   unwrapSelectAst,
 } from "./astUtils";
 
+function formatIndexTarget(
+  tableOrAlias: string,
+  col: string,
+  aliasToSource: Map<string, string>,
+  virtualTables: Set<string>,
+  defaultTable?: string,
+): string | null {
+  if (!col || col === "*") return null;
+  if (tableOrAlias) {
+    const key = tableOrAlias.toLowerCase();
+    if (virtualTables.has(key)) return null;
+    const realTable = aliasToSource.get(key) || tableOrAlias;
+    return `'${realTable}.${col}'`;
+  }
+  if (defaultTable && !virtualTables.has(defaultTable.toLowerCase())) {
+    const realDefault = aliasToSource.get(defaultTable.toLowerCase()) || defaultTable;
+    return `'${realDefault}.${col}'`;
+  }
+  return `'${col}'`;
+}
+
 function collectWhereBaseColumns(
   expr: any,
   virtualTables: Set<string>,
   computedAliases: Set<string>,
+  aliasToSource: Map<string, string>,
   baseCols: string[],
   computedRefs: string[],
 ) {
@@ -20,26 +42,46 @@ function collectWhereBaseColumns(
     const col = extractIdentifierName(expr.column);
     if (!col || col === "*") return;
 
-    const full = table ? `${table}.${col}` : col;
     if (
       (table && virtualTables.has(table.toLowerCase())) ||
       computedAliases.has(col.toLowerCase())
     ) {
-      computedRefs.push(full);
+      computedRefs.push(table ? `${table}.${col}` : col);
     } else {
-      baseCols.push(full);
+      const resolvedTable = table
+        ? aliasToSource.get(table.toLowerCase()) || table
+        : "";
+      baseCols.push(resolvedTable ? `${resolvedTable}.${col}` : col);
     }
     return;
   }
 
   if (expr.left) {
-    collectWhereBaseColumns(expr.left, virtualTables, computedAliases, baseCols, computedRefs);
+    collectWhereBaseColumns(expr.left, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
   }
   if (expr.right) {
-    collectWhereBaseColumns(expr.right, virtualTables, computedAliases, baseCols, computedRefs);
+    collectWhereBaseColumns(expr.right, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
   }
   if (expr.expr) {
-    collectWhereBaseColumns(expr.expr, virtualTables, computedAliases, baseCols, computedRefs);
+    collectWhereBaseColumns(expr.expr, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+  }
+  if (expr.cond) {
+    collectWhereBaseColumns(expr.cond, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+  }
+  if (expr.result) {
+    collectWhereBaseColumns(expr.result, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+  }
+  if (Array.isArray(expr.args)) {
+    for (const arg of expr.args) {
+      collectWhereBaseColumns(arg, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+    }
+  } else if (expr.args) {
+    collectWhereBaseColumns(expr.args, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+  }
+  if (Array.isArray(expr.value)) {
+    for (const item of expr.value) {
+      collectWhereBaseColumns(item, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+    }
   }
 }
 
@@ -94,38 +136,76 @@ export function getOptimizationTips(ast: any): string[] {
     );
   }
 
-  // 3. JOIN guidance (skip index advice for virtual CTE/derived tables)
+  // 3. JOIN guidance (including USING and comma joins, resolving table aliases)
   if (Array.isArray(ast.from)) {
     const mainTable = extractIdentifierName(ast.from[0]?.table) || "primary table";
-    for (const fromItem of ast.from) {
-      if (!fromItem.join) continue;
+    let warnedCommaJoin = false;
+
+    for (let i = 1; i < ast.from.length; i++) {
+      const fromItem = ast.from[i];
       const joinTable = extractIdentifierName(fromItem.table);
+
+      if (!fromItem.join) {
+        if (!warnedCommaJoin) {
+          warnedCommaJoin = true;
+          tips.push(
+            "Prefer explicit INNER JOIN ... ON syntax instead of comma-separated FROM tables so join conditions are clear and accidental Cartesian products are avoided.",
+          );
+        }
+        continue;
+      }
+
       if (String(fromItem.join).toUpperCase().includes("LEFT")) {
         tips.push(
           `Verify if ${fromItem.join} on '${joinTable || "subquery"}' is required. If matching records are guaranteed to exist, an INNER JOIN is often faster.`,
         );
       }
+
       if (
         fromItem.on?.type === "binary_expr" &&
         fromItem.on.operator === "=" &&
         fromItem.on.left?.type === "column_ref" &&
         fromItem.on.right?.type === "column_ref"
       ) {
-        const leftTbl = extractIdentifierName(fromItem.on.left.table) || mainTable;
+        const leftTbl = extractIdentifierName(fromItem.on.left.table);
         const leftCol = extractIdentifierName(fromItem.on.left.column);
-        const rightTbl = extractIdentifierName(fromItem.on.right.table) || joinTable;
+        const rightTbl = extractIdentifierName(fromItem.on.right.table);
         const rightCol = extractIdentifierName(fromItem.on.right.column);
 
-        const realTargets: string[] = [];
-        if (leftTbl && leftCol && !virtualTables.has(leftTbl.toLowerCase())) {
-          realTargets.push(`'${leftTbl}.${leftCol}'`);
+        const realTargets = [
+          formatIndexTarget(leftTbl, leftCol, aliasToSource, virtualTables, mainTable),
+          formatIndexTarget(rightTbl, rightCol, aliasToSource, virtualTables, joinTable),
+        ].filter((t): t is string => Boolean(t));
+
+        if (realTargets.length > 0) {
+          tips.push(
+            `Ensure indexes exist on ${[...new Set(realTargets)].join(" and ")} to speed up JOIN lookups.`,
+          );
         }
-        if (rightTbl && rightCol && !virtualTables.has(rightTbl.toLowerCase())) {
-          realTargets.push(`'${rightTbl}.${rightCol}'`);
+      } else if (Array.isArray(fromItem.using) && fromItem.using.length > 0) {
+        const usingCols = fromItem.using
+          .map((u: any) => extractIdentifierName(u))
+          .filter(Boolean);
+        const realTargets: string[] = [];
+        for (const col of usingCols) {
+          const leftTarget = formatIndexTarget(
+            mainTable,
+            col,
+            aliasToSource,
+            virtualTables,
+          );
+          const rightTarget = formatIndexTarget(
+            joinTable,
+            col,
+            aliasToSource,
+            virtualTables,
+          );
+          if (leftTarget) realTargets.push(leftTarget);
+          if (rightTarget) realTargets.push(rightTarget);
         }
         if (realTargets.length > 0) {
           tips.push(
-            `Ensure indexes exist on ${realTargets.join(" and ")} to speed up JOIN lookups.`,
+            `Ensure indexes exist on ${[...new Set(realTargets)].join(" and ")} to speed up JOIN USING lookups.`,
           );
         }
       }
@@ -140,6 +220,7 @@ export function getOptimizationTips(ast: any): string[] {
       ast.where,
       virtualTables,
       features.computedAliases,
+      aliasToSource,
       baseCols,
       computedRefs,
     );

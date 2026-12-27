@@ -11,10 +11,18 @@ export function getRequestOrigin(request: NextRequest): string {
   return request.nextUrl.origin;
 }
 
-/** Returns true when cookies should carry the Secure attribute. */
+/** Returns true when cookies should carry the Secure attribute (HTTPS requests only). */
 export function isSecureRequest(request: NextRequest): boolean {
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (forwardedProto) {
+    return forwardedProto === "https";
+  }
   return (
-    process.env.NODE_ENV === "production" ||
-    getRequestOrigin(request).startsWith("https://")
+    getRequestOrigin(request).startsWith("https://") ||
+    request.nextUrl.protocol === "https:"
   );
 }

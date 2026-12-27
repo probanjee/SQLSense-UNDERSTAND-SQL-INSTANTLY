@@ -2,9 +2,10 @@ import {
   exprToSql,
   extractIdentifierName,
   formatFunctionName,
+  formatJoinCondition,
   formatWindowOver,
   getColumnRefName,
-  getLimitValues,
+  getLimitInfo,
   hasDistinctClause,
   inspectSqlFeatures,
   selectAstToSql,
@@ -12,17 +13,41 @@ import {
 } from "./astUtils";
 import { ClauseBreakdown } from "./types";
 
-function summarizeSubquery(subAst: any): string {
+function summarizeSubquery(subAst: any, depth = 0): string {
   if (!subAst) return "a nested query";
-  const tables = Array.isArray(subAst.from)
-    ? subAst.from
-        .map((item: any) => extractIdentifierName(item.table))
-        .filter(Boolean)
-    : [];
-  const tablePart = tables.length > 0 ? `'${tables.join("', '")}'` : "subquery tables";
+  const fromItems = Array.isArray(subAst.from) ? subAst.from : [];
+  const primaryParts: string[] = [];
+  const joinParts: string[] = [];
+
+  for (let i = 0; i < fromItems.length; i++) {
+    const item = fromItems[i];
+    const nested = unwrapSelectAst(item.expr);
+    const label = nested
+      ? depth < 2
+        ? `(${summarizeSubquery(nested, depth + 1)})`
+        : "a nested subquery"
+      : `'${extractIdentifierName(item.table) || "table"}'`;
+    if (i === 0) {
+      primaryParts.push(label);
+    } else if (!item.join) {
+      joinParts.push(`comma-joined with ${label}`);
+    } else {
+      const cond = formatJoinCondition(item);
+      joinParts.push(
+        `${String(item.join).toUpperCase()} ${label}${cond.sql ? ` (${cond.sql})` : ""}`,
+      );
+    }
+  }
+
+  const tablePart = primaryParts.length > 0 ? primaryParts.join(", ") : "subquery tables";
+  const joinPart = joinParts.length > 0 ? ` combined via ${joinParts.join(", ")}` : "";
   const wherePart = subAst.where ? ` (filtering where ${exprToSql(subAst.where)})` : "";
   const groupPart = subAst.groupby?.columns?.length ? " with grouping" : "";
-  return `reading from ${tablePart}${wherePart}${groupPart}`;
+  const hasWin =
+    Array.isArray(subAst.columns) &&
+    subAst.columns.some((c: any) => Boolean(c.expr?.over || c.expr?.type === "window_func"));
+  const winPart = hasWin ? " and window functions" : "";
+  return `reading from ${tablePart}${joinPart}${wherePart}${groupPart}${winPart}`;
 }
 
 export function generateExplanationAndBreakdown(ast: any): {
@@ -82,12 +107,10 @@ export function generateExplanationAndBreakdown(ast: any): {
     }
   }
 
-  // 2. JOIN clauses
+  // 2. JOIN clauses (explicit JOINs and comma-separated FROM tables)
   if (Array.isArray(ast.from)) {
     for (let i = 1; i < ast.from.length; i++) {
       const joinItem = ast.from[i];
-      if (!joinItem.join) continue;
-
       const subAst = unwrapSelectAst(joinItem.expr);
       const joinTable = subAst
         ? `(${selectAstToSql(subAst)})`
@@ -95,18 +118,31 @@ export function generateExplanationAndBreakdown(ast: any): {
       const aliasName = extractIdentifierName(joinItem.as);
       const alias = aliasName ? ` ${aliasName}` : "";
       const aliasText = aliasName ? ` (aliased as '${aliasName}')` : "";
-      const onSql = joinItem.on ? exprToSql(joinItem.on) : "";
-      const condText = onSql ? ` ON ${onSql}` : "";
-      const joinType = String(joinItem.join).toUpperCase();
       const isCteRef = !subAst && features.cteNames.has(joinTable.toLowerCase());
+      const sourceKind = isCteRef ? "CTE" : subAst ? "inline subquery" : "table";
+
+      if (!joinItem.join) {
+        breakdown.push({
+          clause: `COMMA JOIN ${joinTable}${alias}`,
+          meaning: `Combines rows from ${sourceKind} '${joinTable}'${aliasText} via a comma-separated FROM join.`,
+        });
+        narrativeParts.push(
+          `It also combines rows from the '${joinTable}' ${isCteRef ? "CTE" : subAst ? "subquery" : "table"}${aliasText} via a comma join.`,
+        );
+        continue;
+      }
+
+      const cond = formatJoinCondition(joinItem);
+      const condText = cond.sql ? ` ${cond.sql}` : "";
+      const joinType = String(joinItem.join).toUpperCase();
 
       breakdown.push({
         clause: `${joinItem.join} ${joinTable}${alias}${condText}`,
-        meaning: `Performs a ${joinType} with ${isCteRef ? "CTE" : subAst ? "inline subquery" : "table"} '${joinTable}'${aliasText}${onSql ? ` matching rows where ${onSql}` : ""}.`,
+        meaning: `Performs a ${joinType} with ${sourceKind} '${joinTable}'${aliasText}${cond.text ? ` ${cond.text}` : ""}.`,
       });
 
       narrativeParts.push(
-        `It joins the '${joinTable}' ${isCteRef ? "CTE" : subAst ? "subquery" : "table"}${aliasText} using a ${joinType} based on the condition ${onSql || "matching columns"}.`,
+        `It joins the '${joinTable}' ${isCteRef ? "CTE" : subAst ? "subquery" : "table"}${aliasText} using a ${joinType}${cond.sql ? ` (${cond.sql})` : ""}.`,
       );
     }
   }
@@ -178,10 +214,11 @@ export function generateExplanationAndBreakdown(ast: any): {
           );
         } else if (col.expr?.type === "aggr_func") {
           const fn = formatFunctionName(col.expr);
+          const distinctPrefix = col.expr.args?.distinct ? "DISTINCT " : "";
           const arg = col.expr.args
             ? exprToSql(col.expr.args.expr || col.expr.args)
             : "*";
-          selectMeanings.push(`computes the ${fn} of ${arg}${aliasText}`);
+          selectMeanings.push(`computes the ${fn} of ${distinctPrefix}${arg}${aliasText}`);
         } else if (
           col.expr?.type === "column_ref" &&
           getColumnRefName(col.expr).endsWith("*")
@@ -235,15 +272,16 @@ export function generateExplanationAndBreakdown(ast: any): {
   }
 
   // 8. LIMIT clause
-  const limitValues = getLimitValues(ast);
-  if (limitValues.length > 0) {
-    const limitDisplay = limitValues.join(", ");
+  const limitInfo = getLimitInfo(ast);
+  if (limitInfo) {
     breakdown.push({
-      clause: `LIMIT ${limitDisplay}`,
-      meaning: `Restricts the maximum number of returned rows to ${limitDisplay}.`,
+      clause: limitInfo.sql,
+      meaning: limitInfo.meaning,
     });
     narrativeParts.push(
-      `It limits the result set to a maximum of ${limitDisplay} records.`,
+      limitInfo.offset
+        ? `It skips the first ${limitInfo.offset} rows and caps the result set to a maximum of ${limitInfo.count} records.`
+        : `It limits the result set to a maximum of ${limitInfo.count} records.`,
     );
   }
 

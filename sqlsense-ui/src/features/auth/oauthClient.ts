@@ -4,6 +4,8 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   cancelled: "Sign-in was cancelled.",
   email_required:
     "Your provider did not share a verified email address. Please ensure your primary email is verified on your account.",
+  password_account_exists:
+    "An email/password account with this address already exists. Please sign in with your password instead.",
   provider_disabled:
     "This sign-in provider is not configured yet. Add its Client ID and Client Secret to your environment variables.",
   not_configured:

@@ -10,6 +10,7 @@ export type OAuthProvider = "github" | "google";
 export type OAuthErrorCode =
   | "cancelled"
   | "email_required"
+  | "password_account_exists"
   | "provider_disabled"
   | "not_configured"
   | "oauth_failed";
@@ -355,6 +356,10 @@ export async function upsertOAuthUser(
     const existingProviderId = user[userIdField];
     if (existingProviderId && existingProviderId !== profile.providerUserId) {
       throw new OAuthFlowError("oauth_failed");
+    }
+
+    if (!existingProviderId && user.passwordHash) {
+      throw new OAuthFlowError("password_account_exists");
     }
 
     let changed = false;

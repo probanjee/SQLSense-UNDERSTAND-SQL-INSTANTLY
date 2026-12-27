@@ -5,6 +5,11 @@ import {
 } from "@/features/auth/validation";
 import { isSecureRequest } from "@/lib/auth/origin";
 import { verifyPassword } from "@/lib/auth/password";
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitResponse,
+} from "@/lib/auth/rateLimit";
 import { serverErrorResponse } from "@/lib/auth/responses";
 import { createSessionToken, setSessionCookie } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/mongoose";
@@ -12,6 +17,15 @@ import { UserModel } from "@/models/User";
 
 export async function POST(request: NextRequest) {
   try {
+    const ipLimit = checkRateLimit(
+      `sign-in:ip:${getClientIp(request)}`,
+      20,
+      15 * 60 * 1000,
+    );
+    if (!ipLimit.allowed) {
+      return rateLimitResponse(ipLimit.retryAfterSeconds);
+    }
+
     const body: unknown = await request.json().catch(() => null);
     const parsed = signInSchema.safeParse(body);
     if (!parsed.success) {
@@ -19,6 +33,15 @@ export async function POST(request: NextRequest) {
         { error: getFirstValidationMessage(parsed.error) },
         { status: 400 },
       );
+    }
+
+    const emailLimit = checkRateLimit(
+      `sign-in:email:${parsed.data.email}`,
+      10,
+      15 * 60 * 1000,
+    );
+    if (!emailLimit.allowed) {
+      return rateLimitResponse(emailLimit.retryAfterSeconds);
     }
 
     await connectToDatabase();

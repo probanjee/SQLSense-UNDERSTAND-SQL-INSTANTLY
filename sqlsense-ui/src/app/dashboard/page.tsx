@@ -129,19 +129,19 @@ export default function Dashboard() {
   ];
 
   const getRelativeTimeString = (isoString: string) => {
-    try {
-      const date = new Date(isoString);
-      const diffSecs = Math.floor((Date.now() - date.getTime()) / 1000);
-      const diffMins = Math.floor(diffSecs / 60);
-      const diffHrs = Math.floor(diffMins / 60);
-      const diffDays = Math.floor(diffHrs / 24);
-      if (diffSecs < 60) return "Just now";
-      if (diffMins < 60) return `${diffMins}m ago`;
-      if (diffHrs < 24) return `${diffHrs}h ago`;
-      return `${diffDays}d ago`;
-    } catch {
-      return "N/A";
-    }
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) return "N/A";
+    const diffSecs = Math.max(
+      0,
+      Math.floor((Date.now() - date.getTime()) / 1000),
+    );
+    const diffMins = Math.floor(diffSecs / 60);
+    const diffHrs = Math.floor(diffMins / 60);
+    const diffDays = Math.floor(diffHrs / 24);
+    if (diffSecs < 60) return "Just now";
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHrs < 24) return `${diffHrs}h ago`;
+    return `${diffDays}d ago`;
   };
 
   if (authLoading) {

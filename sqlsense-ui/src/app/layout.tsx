@@ -3,7 +3,6 @@ import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AuthProvider } from "@/features/auth/AuthContext";
 
 const ibmPlexSans = IBM_Plex_Sans({
@@ -42,14 +41,12 @@ export default function RootLayout({
       className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
     >
       <body className="antialiased">
-        <ThemeProvider defaultTheme="light">
-          <AuthProvider>
-            <TooltipProvider>
-              <Toaster />
-              {children}
-            </TooltipProvider>
-          </AuthProvider>
-        </ThemeProvider>
+        <AuthProvider>
+          <TooltipProvider>
+            <Toaster />
+            {children}
+          </TooltipProvider>
+        </AuthProvider>
       </body>
     </html>
   );

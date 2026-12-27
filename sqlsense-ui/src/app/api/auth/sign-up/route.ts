@@ -5,6 +5,11 @@ import {
 } from "@/features/auth/validation";
 import { isSecureRequest } from "@/lib/auth/origin";
 import { hashPassword } from "@/lib/auth/password";
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitResponse,
+} from "@/lib/auth/rateLimit";
 import { serverErrorResponse } from "@/lib/auth/responses";
 import { createSessionToken, setSessionCookie } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/mongoose";
@@ -12,6 +17,15 @@ import { UserModel } from "@/models/User";
 
 export async function POST(request: NextRequest) {
   try {
+    const ipLimit = checkRateLimit(
+      `sign-up:ip:${getClientIp(request)}`,
+      10,
+      60 * 60 * 1000,
+    );
+    if (!ipLimit.allowed) {
+      return rateLimitResponse(ipLimit.retryAfterSeconds);
+    }
+
     const body: unknown = await request.json().catch(() => null);
     const parsed = signUpApiSchema.safeParse(body);
     if (!parsed.success) {

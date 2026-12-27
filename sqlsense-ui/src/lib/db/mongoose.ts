@@ -46,7 +46,11 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
   }
 
   if (cache.conn) {
-    return cache.conn;
+    if (mongoose.connection.readyState === 1) {
+      return cache.conn;
+    }
+    cache.conn = null;
+    cache.promise = null;
   }
 
   if (!cache.promise) {

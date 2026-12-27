@@ -63,6 +63,13 @@ export function hasDistinctClause(ast: any): boolean {
   return String(ast.distinct.type || "").toUpperCase() === "DISTINCT";
 }
 
+export interface LimitInfo {
+  count: string;
+  offset?: string;
+  sql: string;
+  meaning: string;
+}
+
 /** Returns formatted LIMIT value(s) only when a LIMIT clause is actually present. */
 export function getLimitValues(ast: any): string[] {
   if (!ast?.limit || !Array.isArray(ast.limit.value) || ast.limit.value.length === 0) {
@@ -71,6 +78,68 @@ export function getLimitValues(ast: any): string[] {
   return ast.limit.value
     .map((item: any) => (item?.value !== undefined ? String(item.value) : exprToSql(item)))
     .filter(Boolean);
+}
+
+/** Parses LIMIT + optional OFFSET across both standard/PostgreSQL and MySQL comma forms. */
+export function getLimitInfo(ast: any): LimitInfo | null {
+  const values = getLimitValues(ast);
+  if (values.length === 0) return null;
+
+  const separator = String(ast?.limit?.seperator || "").trim().toLowerCase();
+  if (values.length === 1) {
+    const count = values[0];
+    return {
+      count,
+      sql: `LIMIT ${count}`,
+      meaning: `Restricts the maximum number of returned rows to ${count}.`,
+    };
+  }
+
+  if (separator === ",") {
+    const [offset, count] = values;
+    return {
+      count,
+      offset,
+      sql: `LIMIT ${offset}, ${count}`,
+      meaning: `Skips the first ${offset} rows and restricts the output to at most ${count} rows.`,
+    };
+  }
+
+  const [count, offset] = values;
+  return {
+    count,
+    offset,
+    sql: `LIMIT ${count} OFFSET ${offset}`,
+    meaning: `Skips the first ${offset} rows and restricts the output to at most ${count} rows.`,
+  };
+}
+
+/** Formats JOIN ON or JOIN USING clauses cleanly across MySQL and PostgreSQL ASTs. */
+export function formatJoinCondition(joinItem: any): {
+  sql: string;
+  text: string;
+  kind: "on" | "using" | "none";
+} {
+  if (joinItem?.on) {
+    const onSql = exprToSql(joinItem.on);
+    if (onSql) {
+      return { sql: `ON ${onSql}`, text: `matching rows where ${onSql}`, kind: "on" };
+    }
+  }
+  if (Array.isArray(joinItem?.using) && joinItem.using.length > 0) {
+    const cols = joinItem.using
+      .map((item: any) => extractIdentifierName(item))
+      .filter(Boolean);
+    if (cols.length > 0) {
+      const colList = cols.join(", ");
+      return {
+        sql: `USING (${colList})`,
+        text: `matching shared column(s) (${colList})`,
+        kind: "using",
+      };
+    }
+  }
+  return { sql: "", text: "", kind: "none" };
 }
 
 /** Extracts the inner SELECT AST from direct or wrapper subquery nodes. */
@@ -305,22 +374,27 @@ export function selectAstToSql(ast: any): string {
   }
 
   if (Array.isArray(ast.from) && ast.from.length > 0) {
-    const fromParts = ast.from
-      .map((item: any, idx: number) => {
-        const subAst = unwrapSelectAst(item.expr);
-        const target = subAst
-          ? `(${selectAstToSql(subAst)})`
-          : extractIdentifierName(item.table);
-        const alias = item.as ? ` ${extractIdentifierName(item.as)}` : "";
-        if (idx === 0 || !item.join) {
-          return `${target}${alias}`;
-        }
-        const onSql = item.on ? ` ON ${exprToSql(item.on)}` : "";
-        return `${item.join} ${target}${alias}${onSql}`;
-      })
-      .filter(Boolean);
-    if (fromParts.length > 0) {
-      parts.push(`FROM ${fromParts.join(" ")}`);
+    const fromSegments: string[] = [];
+    for (let idx = 0; idx < ast.from.length; idx++) {
+      const item = ast.from[idx];
+      const subAst = unwrapSelectAst(item.expr);
+      const target = subAst
+        ? `(${selectAstToSql(subAst)})`
+        : extractIdentifierName(item.table);
+      const alias = item.as ? ` ${extractIdentifierName(item.as)}` : "";
+      if (idx === 0) {
+        fromSegments.push(`${target}${alias}`);
+      } else if (!item.join) {
+        fromSegments.push(`, ${target}${alias}`);
+      } else {
+        const cond = formatJoinCondition(item);
+        const condSql = cond.sql ? ` ${cond.sql}` : "";
+        fromSegments.push(` ${item.join} ${target}${alias}${condSql}`);
+      }
+    }
+    const renderedFrom = fromSegments.join("").trim();
+    if (renderedFrom) {
+      parts.push(`FROM ${renderedFrom}`);
     }
   }
 
@@ -348,25 +422,73 @@ export function selectAstToSql(ast: any): string {
     }
   }
 
-  const limits = getLimitValues(ast);
-  if (limits.length > 0) {
-    parts.push(`LIMIT ${limits.join(", ")}`);
+  const limitInfo = getLimitInfo(ast);
+  if (limitInfo) {
+    parts.push(limitInfo.sql);
   }
 
   return parts.join(" ");
 }
 
-function collectBaseTables(ast: any, out: string[]) {
-  if (!ast) return;
+function collectBaseTables(ast: any, out: string[], visited = new WeakSet<object>()) {
+  if (!ast || typeof ast !== "object" || visited.has(ast)) return;
+  visited.add(ast);
   if (Array.isArray(ast.from)) {
     for (const item of ast.from) {
       const subAst = unwrapSelectAst(item.expr);
       if (subAst) {
-        collectBaseTables(subAst, out);
+        collectBaseTables(subAst, out, visited);
       } else {
         const tbl = extractIdentifierName(item.table);
         if (tbl) out.push(tbl);
       }
+    }
+  }
+}
+
+function inspectNestedSelect(
+  ast: any,
+  subqueries: SubqueryInfo[],
+  windowFunctions: WindowFunctionInfo[],
+  hasAggregateRef: { value: boolean },
+  visited: WeakSet<object>,
+) {
+  if (!ast || typeof ast !== "object" || visited.has(ast)) return;
+  visited.add(ast);
+
+  if (Array.isArray(ast.from)) {
+    for (const item of ast.from) {
+      const derived = unwrapSelectAst(item.expr);
+      if (derived) {
+        subqueries.push({
+          location: "FROM",
+          alias: extractIdentifierName(item.as) || undefined,
+          ast: derived,
+        });
+        inspectNestedSelect(derived, subqueries, windowFunctions, hasAggregateRef, visited);
+      }
+      if (item.on) {
+        walkExpr(item.on, "WHERE", undefined, subqueries, windowFunctions, hasAggregateRef, visited);
+      }
+    }
+  }
+
+  if (Array.isArray(ast.columns)) {
+    for (const col of ast.columns) {
+      const alias = extractIdentifierName(col.as) || undefined;
+      walkExpr(col.expr, "SELECT", alias, subqueries, windowFunctions, hasAggregateRef, visited);
+    }
+  }
+
+  if (ast.where) {
+    walkExpr(ast.where, "WHERE", undefined, subqueries, windowFunctions, hasAggregateRef, visited);
+  }
+  if (ast.having) {
+    walkExpr(ast.having, "HAVING", undefined, subqueries, windowFunctions, hasAggregateRef, visited);
+  }
+  if (Array.isArray(ast.orderby)) {
+    for (const orderItem of ast.orderby) {
+      walkExpr(orderItem.expr, "SELECT", undefined, subqueries, windowFunctions, hasAggregateRef, visited);
     }
   }
 }
@@ -378,12 +500,14 @@ function walkExpr(
   subqueries: SubqueryInfo[],
   windows: WindowFunctionInfo[],
   hasAggregateRef: { value: boolean },
+  visited: WeakSet<object>,
 ) {
   if (!expr || typeof expr !== "object") return;
 
   const subAst = unwrapSelectAst(expr);
   if (subAst) {
     subqueries.push({ location, alias, ast: subAst });
+    inspectNestedSelect(subAst, subqueries, windows, hasAggregateRef, visited);
     return;
   }
 
@@ -408,23 +532,23 @@ function walkExpr(
     hasAggregateRef.value = true;
   }
 
-  if (expr.left) walkExpr(expr.left, location, undefined, subqueries, windows, hasAggregateRef);
-  if (expr.right) walkExpr(expr.right, location, undefined, subqueries, windows, hasAggregateRef);
-  if (expr.expr) walkExpr(expr.expr, location, undefined, subqueries, windows, hasAggregateRef);
-  if (expr.cond) walkExpr(expr.cond, location, undefined, subqueries, windows, hasAggregateRef);
-  if (expr.result) walkExpr(expr.result, location, undefined, subqueries, windows, hasAggregateRef);
+  if (expr.left) walkExpr(expr.left, location, undefined, subqueries, windows, hasAggregateRef, visited);
+  if (expr.right) walkExpr(expr.right, location, undefined, subqueries, windows, hasAggregateRef, visited);
+  if (expr.expr) walkExpr(expr.expr, location, undefined, subqueries, windows, hasAggregateRef, visited);
+  if (expr.cond) walkExpr(expr.cond, location, undefined, subqueries, windows, hasAggregateRef, visited);
+  if (expr.result) walkExpr(expr.result, location, undefined, subqueries, windows, hasAggregateRef, visited);
 
   if (Array.isArray(expr.args)) {
     for (const arg of expr.args) {
-      walkExpr(arg, location, undefined, subqueries, windows, hasAggregateRef);
+      walkExpr(arg, location, undefined, subqueries, windows, hasAggregateRef, visited);
     }
   } else if (expr.args) {
-    walkExpr(expr.args, location, undefined, subqueries, windows, hasAggregateRef);
+    walkExpr(expr.args, location, undefined, subqueries, windows, hasAggregateRef, visited);
   }
 
   if (Array.isArray(expr.value)) {
     for (const item of expr.value) {
-      walkExpr(item, location, undefined, subqueries, windows, hasAggregateRef);
+      walkExpr(item, location, undefined, subqueries, windows, hasAggregateRef, visited);
     }
   }
 }
@@ -439,6 +563,7 @@ export function inspectSqlFeatures(ast: any): SqlFeatures {
   const subqueries: SubqueryInfo[] = [];
   const windowFunctions: WindowFunctionInfo[] = [];
   const hasAggregateRef = { value: false };
+  const visited = new WeakSet<object>();
   const warnings: string[] = [];
 
   let hasRecursiveCte = false;
@@ -460,36 +585,15 @@ export function inspectSqlFeatures(ast: any): SqlFeatures {
               cteComputedColumns.add(alias.toLowerCase());
               computedAliases.add(alias.toLowerCase());
             }
-            walkExpr(
-              col.expr,
-              "SELECT",
-              alias || undefined,
-              subqueries,
-              windowFunctions,
-              hasAggregateRef,
-            );
           }
         }
-        if (cteAst.where) {
-          walkExpr(
-            cteAst.where,
-            "WHERE",
-            undefined,
-            subqueries,
-            windowFunctions,
-            hasAggregateRef,
-          );
-        }
-        if (cteAst.having) {
-          walkExpr(
-            cteAst.having,
-            "HAVING",
-            undefined,
-            subqueries,
-            windowFunctions,
-            hasAggregateRef,
-          );
-        }
+        inspectNestedSelect(
+          cteAst,
+          subqueries,
+          windowFunctions,
+          hasAggregateRef,
+          visited,
+        );
       }
       if (name) {
         cteNames.add(name.toLowerCase());
@@ -506,9 +610,21 @@ export function inspectSqlFeatures(ast: any): SqlFeatures {
 
   let joinCount = 0;
   if (Array.isArray(ast?.from)) {
-    for (const fromItem of ast.from) {
-      if (fromItem.join) {
+    for (let idx = 0; idx < ast.from.length; idx++) {
+      const fromItem = ast.from[idx];
+      if (fromItem.join || idx > 0) {
         joinCount++;
+      }
+      if (fromItem.on) {
+        walkExpr(
+          fromItem.on,
+          "WHERE",
+          undefined,
+          subqueries,
+          windowFunctions,
+          hasAggregateRef,
+          visited,
+        );
       }
       const subAst = unwrapSelectAst(fromItem.expr);
       if (subAst) {
@@ -522,16 +638,15 @@ export function inspectSqlFeatures(ast: any): SqlFeatures {
               cteComputedColumns.add(colAlias.toLowerCase());
               computedAliases.add(colAlias.toLowerCase());
             }
-            walkExpr(
-              col.expr,
-              "SELECT",
-              colAlias || undefined,
-              subqueries,
-              windowFunctions,
-              hasAggregateRef,
-            );
           }
         }
+        inspectNestedSelect(
+          subAst,
+          subqueries,
+          windowFunctions,
+          hasAggregateRef,
+          visited,
+        );
       }
     }
   }
@@ -542,15 +657,52 @@ export function inspectSqlFeatures(ast: any): SqlFeatures {
       if (alias && col.expr?.type !== "column_ref") {
         computedAliases.add(alias.toLowerCase());
       }
-      walkExpr(col.expr, "SELECT", alias, subqueries, windowFunctions, hasAggregateRef);
+      walkExpr(
+        col.expr,
+        "SELECT",
+        alias,
+        subqueries,
+        windowFunctions,
+        hasAggregateRef,
+        visited,
+      );
     }
   }
 
   if (ast?.where) {
-    walkExpr(ast.where, "WHERE", undefined, subqueries, windowFunctions, hasAggregateRef);
+    walkExpr(
+      ast.where,
+      "WHERE",
+      undefined,
+      subqueries,
+      windowFunctions,
+      hasAggregateRef,
+      visited,
+    );
   }
   if (ast?.having) {
-    walkExpr(ast.having, "HAVING", undefined, subqueries, windowFunctions, hasAggregateRef);
+    walkExpr(
+      ast.having,
+      "HAVING",
+      undefined,
+      subqueries,
+      windowFunctions,
+      hasAggregateRef,
+      visited,
+    );
+  }
+  if (Array.isArray(ast?.orderby)) {
+    for (const orderItem of ast.orderby) {
+      walkExpr(
+        orderItem.expr,
+        "SELECT",
+        undefined,
+        subqueries,
+        windowFunctions,
+        hasAggregateRef,
+        visited,
+      );
+    }
   }
 
   const hasGroupBy = Boolean(ast?.groupby?.columns?.length);

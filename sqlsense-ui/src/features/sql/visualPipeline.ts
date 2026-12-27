@@ -22,7 +22,7 @@ export interface VisualStage {
   meaning: string;
   primaryTable?: string;
   joinTable?: string;
-  joinType?: "INNER" | "LEFT" | "RIGHT" | "FULL" | "CROSS";
+  joinType?: "INNER" | "LEFT" | "RIGHT" | "FULL" | "CROSS" | "COMMA";
   columns?: string[];
   sortDirection?: "ASC" | "DESC";
   limitValue?: string;
@@ -74,8 +74,9 @@ function parseTableName(clause: string, prefixPattern: RegExp): string | undefin
 
 function extractJoinType(
   clause: string,
-): "INNER" | "LEFT" | "RIGHT" | "FULL" | "CROSS" {
+): "INNER" | "LEFT" | "RIGHT" | "FULL" | "CROSS" | "COMMA" {
   const upper = clause.toUpperCase();
+  if (upper.startsWith("COMMA")) return "COMMA";
   if (upper.startsWith("LEFT")) return "LEFT";
   if (upper.startsWith("RIGHT")) return "RIGHT";
   if (upper.startsWith("FULL")) return "FULL";
@@ -182,7 +183,7 @@ export function buildVisualPipeline(analysis: AnalysisResult | null): VisualStag
         const joinType = extractJoinType(item.clause);
         const joinTable = parseTableName(
           item.clause,
-          /^(?:LEFT|RIGHT|FULL|INNER|CROSS)?\s*(?:OUTER\s+)?JOIN\s+/i,
+          /^(?:COMMA|LEFT|RIGHT|FULL|INNER|CROSS)?\s*(?:OUTER\s+)?JOIN\s+/i,
         );
         return {
           stepNumber,

@@ -1,18 +1,19 @@
-import pkg from "node-sql-parser";
+import { Parser as MysqlParser } from "node-sql-parser/build/mysql";
+import { Parser as PostgresqlParser } from "node-sql-parser/build/postgresql";
 
-const { Parser } = pkg;
+const mysqlParser = new MysqlParser();
+const postgresqlParser = new PostgresqlParser();
 
 export function parseSql(query: string): any {
-  const parser = new Parser();
   const cleanQuery = query.trim().replace(/;+$/, "");
 
   let ast: any;
   try {
-    ast = parser.astify(cleanQuery);
+    ast = mysqlParser.astify(cleanQuery);
   } catch {
     try {
       // Fall back to PostgreSQL dialect for reserved aliases like "rank" or PG syntax.
-      ast = parser.astify(cleanQuery, { database: "PostgresQL" });
+      ast = postgresqlParser.astify(cleanQuery);
     } catch {
       throw new Error(
         "Syntax Error: The query could not be parsed. Check the SQL syntax and try again.",

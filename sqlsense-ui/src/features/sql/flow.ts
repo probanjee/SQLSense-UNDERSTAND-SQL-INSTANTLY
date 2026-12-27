@@ -1,6 +1,6 @@
 import {
   extractIdentifierName,
-  getLimitValues,
+  getLimitInfo,
   inspectSqlFeatures,
   unwrapSelectAst,
 } from "./astUtils";
@@ -29,15 +29,15 @@ export function getQueryFlow(ast: any): string[] {
     steps.push("FROM table");
   }
 
-  // 2. JOINs
+  // 2. JOINs (including comma joins)
   if (Array.isArray(ast.from)) {
     for (let i = 1; i < ast.from.length; i++) {
       const joinItem = ast.from[i];
-      if (!joinItem.join) continue;
       const subAst = unwrapSelectAst(joinItem.expr);
       const tbl = subAst ? "SUBQUERY" : extractIdentifierName(joinItem.table);
       const alias = extractIdentifierName(joinItem.as);
-      steps.push(`${joinItem.join} ${tbl}${alias ? ` (${alias})` : ""}`);
+      const joinLabel = joinItem.join || "COMMA JOIN";
+      steps.push(`${joinLabel} ${tbl}${alias ? ` (${alias})` : ""}`);
     }
   }
 
@@ -75,8 +75,13 @@ export function getQueryFlow(ast: any): string[] {
   }
 
   // 9. LIMIT Clause
-  if (getLimitValues(ast).length > 0) {
-    steps.push("LIMIT RESULT SET");
+  const limitInfo = getLimitInfo(ast);
+  if (limitInfo) {
+    steps.push(
+      limitInfo.offset
+        ? `LIMIT ${limitInfo.count} / OFFSET ${limitInfo.offset}`
+        : "LIMIT RESULT SET",
+    );
   }
 
   // 10. Final Output

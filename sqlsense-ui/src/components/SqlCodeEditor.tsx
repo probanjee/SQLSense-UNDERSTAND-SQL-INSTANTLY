@@ -42,6 +42,7 @@ export function SqlCodeEditor({
     col: 1,
   });
   const [focused, setFocused] = useState(false);
+  const [escapeTabTrap, setEscapeTabTrap] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const preRef = useRef<HTMLPreElement>(null);
@@ -78,7 +79,12 @@ export function SqlCodeEditor({
       return;
     }
 
-    if (e.key === "Tab") {
+    if (e.key === "Escape") {
+      setEscapeTabTrap(true);
+      return;
+    }
+
+    if (e.key === "Tab" && !escapeTabTrap) {
       e.preventDefault();
       const target = e.currentTarget;
       const start = target.selectionStart;
@@ -94,6 +100,11 @@ export function SqlCodeEditor({
           }
         });
       }
+      return;
+    }
+
+    if (escapeTabTrap && e.key !== "Tab" && e.key !== "Shift") {
+      setEscapeTabTrap(false);
     }
   };
 
@@ -194,6 +205,7 @@ export function SqlCodeEditor({
             ref={textareaRef}
             value={value}
             onChange={e => {
+              setEscapeTabTrap(false);
               onChange(e.target.value);
               syncCursor(e.target);
             }}
@@ -203,9 +215,13 @@ export function SqlCodeEditor({
             onScroll={e => syncScroll(e.currentTarget)}
             onFocus={e => {
               setFocused(true);
+              setEscapeTabTrap(false);
               syncCursor(e.currentTarget);
             }}
-            onBlur={() => setFocused(false)}
+            onBlur={() => {
+              setFocused(false);
+              setEscapeTabTrap(false);
+            }}
             maxLength={maxLength}
             spellCheck={false}
             autoCapitalize="off"
@@ -224,6 +240,9 @@ export function SqlCodeEditor({
         <div className="flex items-center gap-3">
           <span>SELECT only</span>
           <span>UTF-8</span>
+          <span className="hidden sm:inline text-[#7a7a7a]">
+            {escapeTabTrap ? "Tab exits editor" : "Esc then Tab to exit"}
+          </span>
         </div>
         <div className="flex items-center gap-4">
           <span>

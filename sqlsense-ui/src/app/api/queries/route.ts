@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SavedQuery } from "@/features/history/historyService";
 import { savedQuerySchema } from "@/features/history/validation";
+import { checkRateLimit, rateLimitResponse } from "@/lib/auth/rateLimit";
 import { serverErrorResponse } from "@/lib/auth/responses";
 import { getRequestSession } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/mongoose";
@@ -44,8 +45,18 @@ export async function GET(request: NextRequest) {
 
     await connectToDatabase();
 
+    const rawLimit = Number.parseInt(
+      request.nextUrl.searchParams.get("limit") || "",
+      10,
+    );
+    const limit =
+      Number.isFinite(rawLimit) && rawLimit > 0
+        ? Math.min(rawLimit, 200)
+        : 100;
+
     const docs = await SavedQueryModel.find({ userId: session.id })
       .sort({ createdAt: -1 })
+      .limit(limit)
       .lean();
 
     return NextResponse.json(
@@ -65,6 +76,15 @@ export async function POST(request: NextRequest) {
     const session = await getRequestSession(request);
     if (!session) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const writeLimit = checkRateLimit(
+      `queries:save:${session.id}`,
+      30,
+      60 * 1000,
+    );
+    if (!writeLimit.allowed) {
+      return rateLimitResponse(writeLimit.retryAfterSeconds);
     }
 
     const body: unknown = await request.json().catch(() => null);
