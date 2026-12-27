@@ -20,6 +20,7 @@ export default function SignUp() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [terms, setTerms] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -143,7 +144,14 @@ export default function SignUp() {
                 />
               </div>
 
-              <div>
+              <div
+                onFocus={() => setPasswordFocused(true)}
+                onBlur={e => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setPasswordFocused(false);
+                  }
+                }}
+              >
                 <label
                   htmlFor="sign-up-password"
                   className="block text-[13px] font-medium text-[#1f1b16] mb-1.5"
@@ -162,23 +170,33 @@ export default function SignUp() {
                   className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] pl-3.5 text-[14px] text-[#1f1b16] placeholder:text-[#7b7266] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
                   required
                 />
-                <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
-                  {checkPasswordRequirements(password).map(rule => (
-                    <li
-                      key={rule.key}
-                      className={`inline-flex items-center gap-1.5 ${
-                        rule.met ? "text-[#15803d] font-medium" : "text-[#7b7266]"
-                      }`}
-                    >
-                      {rule.met ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                      ) : (
-                        <Circle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
-                      )}
-                      <span>{rule.label}</span>
-                    </li>
-                  ))}
-                </ul>
+                {(passwordFocused || password.length > 0) && (
+                  <ul className="mt-2 p-2.5 rounded-lg bg-[#f7f4ee] border border-[rgba(31,27,22,0.08)] grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                    {checkPasswordRequirements(password).map(rule => (
+                      <li
+                        key={rule.key}
+                        className={`inline-flex items-center gap-1.5 whitespace-nowrap ${
+                          rule.met
+                            ? "text-[#15803d] font-medium"
+                            : "text-[#7b7266]"
+                        }`}
+                      >
+                        {rule.met ? (
+                          <CheckCircle2
+                            className="w-3.5 h-3.5 shrink-0"
+                            strokeWidth={1.75}
+                          />
+                        ) : (
+                          <Circle
+                            className="w-3.5 h-3.5 shrink-0"
+                            strokeWidth={1.5}
+                          />
+                        )}
+                        <span>{rule.label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div>

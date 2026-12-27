@@ -36,22 +36,22 @@ export const PASSWORD_REQUIREMENTS = [
   },
   {
     key: "uppercase",
-    label: "One uppercase letter (A-Z)",
+    label: "Uppercase (A-Z)",
     test: (value: string) => /[A-Z]/.test(value),
   },
   {
     key: "lowercase",
-    label: "One lowercase letter (a-z)",
+    label: "Lowercase (a-z)",
     test: (value: string) => /[a-z]/.test(value),
   },
   {
     key: "number",
-    label: "One number (0-9)",
+    label: "Number (0-9)",
     test: (value: string) => /[0-9]/.test(value),
   },
   {
     key: "special",
-    label: "One special character (@, #, $, *, etc.)",
+    label: "Special (@, #, $, *)",
     test: (value: string) => /[^A-Za-z0-9\s]/.test(value),
   },
 ] as const;
