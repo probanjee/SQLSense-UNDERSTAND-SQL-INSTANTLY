@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SavedQuery } from "@/features/history/historyService";
 import { savedQuerySchema } from "@/features/history/validation";
+import {
+  isSameOriginRequest,
+  readJsonBodyWithLimit,
+} from "@/lib/auth/origin";
 import { checkRateLimit, rateLimitResponse } from "@/lib/auth/rateLimit";
 import { serverErrorResponse } from "@/lib/auth/responses";
 import { getRequestSession } from "@/lib/auth/session";
@@ -43,6 +47,15 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
     }
 
+    const readLimit = checkRateLimit(
+      `queries:read:${session.id}`,
+      60,
+      60 * 1000,
+    );
+    if (!readLimit.allowed) {
+      return rateLimitResponse(readLimit.retryAfterSeconds);
+    }
+
     await connectToDatabase();
 
     const rawLimit = Number.parseInt(
@@ -73,6 +86,10 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    if (!isSameOriginRequest(request)) {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
+
     const session = await getRequestSession(request);
     if (!session) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
@@ -87,8 +104,12 @@ export async function POST(request: NextRequest) {
       return rateLimitResponse(writeLimit.retryAfterSeconds);
     }
 
-    const body: unknown = await request.json().catch(() => null);
-    const parsed = savedQuerySchema.safeParse(body);
+    const rawBody = await readJsonBodyWithLimit(request, 48 * 1024);
+    if (!rawBody.ok) {
+      return rawBody.response;
+    }
+
+    const parsed = savedQuerySchema.safeParse(rawBody.data);
     if (!parsed.success) {
       return NextResponse.json(
         {

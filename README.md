@@ -227,7 +227,7 @@ flowchart LR
 
 - **Cross-platform PWA Installability:** Added [manifest.ts](sqlsense-ui/src/app/manifest.ts), offline-safe service worker [sw.js](sqlsense-ui/public/sw.js), `192`/`512`/maskable/`apple-icon` PNG assets, and [InstallAppButton.tsx](sqlsense-ui/src/components/InstallAppButton.tsx) + [installUtils.ts](sqlsense-ui/src/features/pwa/installUtils.ts) supporting native Chromium install prompts (`beforeinstallprompt`) as well as iPhone/iPad Safari, macOS Safari, and Firefox install guides.
 - **Custom Brand Identity Assets:** Replaced the prior ~4 MB placeholder assets with a transparent cropped wordmark ([logo.png](sqlsense-ui/public/logo.png), ~126 KB), rounded dark app icon ([icon.png](sqlsense-ui/src/app/icon.png), ~250 KB), and updated vector [BrandMark.tsx](sqlsense-ui/src/components/BrandMark.tsx).
-- **Expanded Verification Coverage:** Grew unit tests to **7 test files / 41 tests** covering all 9 shipped SQL examples ([examples.ts](sqlsense-ui/src/features/sql/examples.ts)), SQL engine edge cases, visual pipeline ordering, rate limits, cookie security flags, and PWA device detection.
+- **Expanded Verification Coverage:** Grew unit tests to **7 test files / 43 tests** covering all 9 shipped SQL examples ([examples.ts](sqlsense-ui/src/features/sql/examples.ts)), SQL/OS/DoS injection guards, visual pipeline ordering, rate limits, CSRF/body limits, cookie security flags, and PWA device detection.
 
 ## Local setup
 
@@ -294,15 +294,11 @@ Add all environment variables (`MONGODB_URI`, `AUTH_SECRET`, `GITHUB_CLIENT_ID`,
 
 ## Security model
 
-- SQL input is limited to 5,000 characters and parsed only in the browser.
-- Only `SELECT` statements are accepted by the explanation engine.
-- User SQL is rendered as escaped React text and is never executed.
-- Saved-query payloads and ObjectIds are validated with Zod.
-- Passwords are hashed with `bcryptjs` and sessions use signed `HttpOnly` JWT cookies.
-- OAuth 2.0 flows use signed CSRF `state` cookies and PKCE (`S256`), require verified provider emails, and block pre-hijacking onto unverified email/password accounts.
-- Authentication and query persistence routes apply request rate limiting and bounded history queries (`GET /api/queries` defaults to 100 items, max 200).
-- Database queries are strictly scoped to the authenticated `session.id`.
-- Database/provider details are not exposed in public error messages.
+- **SQL injection defense:** SQL input is limited to 5,000 characters, blocks null bytes (`\u0000`) and stacked multi-statements, accepts only `ast.type === "select"`, parses strictly in the browser via `node-sql-parser` (never executed against any database), and renders via escaped React text (zero `dangerouslySetInnerHTML` or `eval`).
+- **NoSQL injection defense:** Mongoose runs with `sanitizeFilter: true` and `strictQuery: true`, and every auth/query payload and MongoDB ObjectId is validated with strict Zod schemas.
+- **OS & command injection defense:** Zero shell/process primitives (`child_process`, `exec`, `spawn`) exist anywhere in the codebase; API handlers reject oversized JSON streams and enforce `Content-Type: application/json`.
+- **DoS & DDoS protection:** Client SQL parsing caps parenthesis nesting and AST recursion at `32` levels; API routes enforce byte-size limits (`16 KB` auth, `48 KB` queries) and fixed-window rate limits across auth, OAuth, session, and saved-query endpoints; Vercel Edge Firewall (`waf_vJcMi7qgZlGE`) applies edge rate limiting on `/api/auth/*` (`20/60s` per IP) and `/api/queries*` (`60/60s` per IP) while blocking scanner paths (`/.env`, `/.git`, `/wp-admin`, `/wp-login`, `/phpmyadmin`).
+- **CSRF, headers & cache isolation:** State-changing routes verify same-origin headers (`Origin`, `Referer`, `Sec-Fetch-Site`), `/api/*` responds with `Cache-Control: private, no-store`, sessions use signed `HttpOnly` JWT cookies (`HS256`), passwords use `bcryptjs`, OAuth 2.0 uses PKCE (`S256`) + verified emails + pre-hijacking blocks, and database queries are strictly scoped to `session.id`.
 
 ## Digital Heroes requirement
 

@@ -6,12 +6,26 @@ import {
   startOAuthFlow,
 } from "@/lib/auth/oauth";
 import { getRequestOrigin, isSecureRequest } from "@/lib/auth/origin";
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitResponse,
+} from "@/lib/auth/rateLimit";
 import { isMongoConfigured } from "@/lib/db/mongoose";
 
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ provider: string }> },
 ) {
+  const ipLimit = checkRateLimit(
+    `oauth-start:ip:${getClientIp(request)}`,
+    20,
+    10 * 60 * 1000,
+  );
+  if (!ipLimit.allowed) {
+    return rateLimitResponse(ipLimit.retryAfterSeconds);
+  }
+
   const origin = getRequestOrigin(request);
   const { provider } = await context.params;
 

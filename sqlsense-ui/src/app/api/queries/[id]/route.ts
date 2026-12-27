@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { savedQueryIdSchema } from "@/features/history/validation";
+import { isSameOriginRequest } from "@/lib/auth/origin";
+import { checkRateLimit, rateLimitResponse } from "@/lib/auth/rateLimit";
 import { serverErrorResponse } from "@/lib/auth/responses";
 import { getRequestSession } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/mongoose";
@@ -10,9 +12,22 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
+    if (!isSameOriginRequest(request)) {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
+
     const session = await getRequestSession(request);
     if (!session) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const deleteLimit = checkRateLimit(
+      `queries:delete:${session.id}`,
+      30,
+      60 * 1000,
+    );
+    if (!deleteLimit.allowed) {
+      return rateLimitResponse(deleteLimit.retryAfterSeconds);
     }
 
     const { id } = await context.params;

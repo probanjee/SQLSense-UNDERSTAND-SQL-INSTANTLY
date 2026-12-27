@@ -3,7 +3,11 @@ import {
   getFirstValidationMessage,
   signUpApiSchema,
 } from "@/features/auth/validation";
-import { isSecureRequest } from "@/lib/auth/origin";
+import {
+  isSameOriginRequest,
+  isSecureRequest,
+  readJsonBodyWithLimit,
+} from "@/lib/auth/origin";
 import { hashPassword } from "@/lib/auth/password";
 import {
   checkRateLimit,
@@ -17,6 +21,10 @@ import { UserModel } from "@/models/User";
 
 export async function POST(request: NextRequest) {
   try {
+    if (!isSameOriginRequest(request)) {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
+
     const ipLimit = checkRateLimit(
       `sign-up:ip:${getClientIp(request)}`,
       10,
@@ -26,8 +34,12 @@ export async function POST(request: NextRequest) {
       return rateLimitResponse(ipLimit.retryAfterSeconds);
     }
 
-    const body: unknown = await request.json().catch(() => null);
-    const parsed = signUpApiSchema.safeParse(body);
+    const rawBody = await readJsonBodyWithLimit(request, 16 * 1024);
+    if (!rawBody.ok) {
+      return rawBody.response;
+    }
+
+    const parsed = signUpApiSchema.safeParse(rawBody.data);
     if (!parsed.success) {
       return NextResponse.json(
         { error: getFirstValidationMessage(parsed.error) },

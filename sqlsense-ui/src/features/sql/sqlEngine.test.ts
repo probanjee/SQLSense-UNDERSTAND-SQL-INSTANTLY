@@ -169,4 +169,27 @@ describe("SQLSense Explanation Engine", () => {
     expect(nested.success).toBe(true);
     expect(nested.complexity).toBe("ADVANCED");
   });
+
+  it("blocks stacked SQL injection, destructive queries, null bytes, and pathological nesting DoS", () => {
+    const stacked = analyzeSql("SELECT * FROM users; DROP TABLE users;");
+    expect(stacked.success).toBe(false);
+    expect(stacked.error).toContain("Multiple Queries");
+
+    const del = analyzeSql("DELETE FROM users WHERE 1=1;");
+    expect(del.success).toBe(false);
+    expect(del.error).toContain("Only SELECT queries are supported");
+
+    const nullByte = analyzeSql("SELECT id FROM users\u0000;");
+    expect(nullByte.success).toBe(false);
+    expect(nullByte.error).toContain("control characters");
+
+    const deepParens = `${"(".repeat(40)}SELECT 1${")".repeat(40)}`;
+    const nestedDos = analyzeSql(deepParens);
+    expect(nestedDos.success).toBe(false);
+    expect(nestedDos.error).toContain("Nesting Limit Exceeded");
+
+    const osLiteral = analyzeSql("SELECT '$(rm -rf /)' AS cmd FROM dual;");
+    expect(osLiteral.success).toBe(true);
+    expect(osLiteral.explanation).toContain("'$(rm -rf /)'");
+  });
 });

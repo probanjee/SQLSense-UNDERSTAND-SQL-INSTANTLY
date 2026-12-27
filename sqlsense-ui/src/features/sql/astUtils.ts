@@ -217,10 +217,13 @@ export function formatWindowOver(over: any): string {
   return `OVER (${parts.join(" ")})`;
 }
 
-/** Rebuilds readable SQL from an AST expression node without dropping literals or NULLs. */
-export function exprToSql(expr: any): string {
-  if (!expr) return "";
+const MAX_AST_DEPTH = 32;
 
+/** Rebuilds readable SQL from an AST expression node without dropping literals or NULLs. */
+export function exprToSql(expr: any, depth = 0): string {
+  if (!expr || depth > MAX_AST_DEPTH) return "";
+
+  const nextDepth = depth + 1;
   let rendered = "";
 
   switch (expr.type) {
@@ -250,43 +253,43 @@ export function exprToSql(expr: any): string {
       rendered = String(expr.value ?? "");
       break;
     case "expr":
-      rendered = exprToSql(expr.expr);
+      rendered = exprToSql(expr.expr, nextDepth);
       break;
     case "expr_list":
       rendered = Array.isArray(expr.value)
-        ? expr.value.map((item: any) => exprToSql(item)).filter(Boolean).join(", ")
+        ? expr.value.map((item: any) => exprToSql(item, nextDepth)).filter(Boolean).join(", ")
         : "";
       break;
     case "unary_expr": {
-      const inner = exprToSql(expr.expr);
+      const inner = exprToSql(expr.expr, nextDepth);
       const op = String(expr.operator || "").trim();
       rendered = op === "-" || op === "+" ? `${op}${inner}` : `${op} ${inner}`.trim();
       break;
     }
     case "binary_expr": {
       const op = String(expr.operator || "").toUpperCase();
-      const leftSql = exprToSql(expr.left);
+      const leftSql = exprToSql(expr.left, nextDepth);
       if (op === "BETWEEN" && expr.right?.type === "expr_list" && Array.isArray(expr.right.value)) {
         const [low, high] = expr.right.value;
-        rendered = `${leftSql} BETWEEN ${exprToSql(low)} AND ${exprToSql(high)}`;
+        rendered = `${leftSql} BETWEEN ${exprToSql(low, nextDepth)} AND ${exprToSql(high, nextDepth)}`;
       } else if (
         (op === "IN" || op === "NOT IN") &&
         expr.right?.type === "expr_list"
       ) {
         const items = Array.isArray(expr.right.value) ? expr.right.value : [];
         if (items.length === 1 && unwrapSelectAst(items[0])) {
-          rendered = `${leftSql} ${op} ${exprToSql(items[0])}`;
+          rendered = `${leftSql} ${op} ${exprToSql(items[0], nextDepth)}`;
         } else {
-          rendered = `${leftSql} ${op} (${exprToSql(expr.right)})`;
+          rendered = `${leftSql} ${op} (${exprToSql(expr.right, nextDepth)})`;
         }
       } else {
-        rendered = `${leftSql} ${expr.operator} ${exprToSql(expr.right)}`.trim();
+        rendered = `${leftSql} ${expr.operator} ${exprToSql(expr.right, nextDepth)}`.trim();
       }
       break;
     }
     case "aggr_func": {
       const fn = formatFunctionName(expr);
-      const argsSql = expr.args ? exprToSql(expr.args.expr || expr.args) : "*";
+      const argsSql = expr.args ? exprToSql(expr.args.expr || expr.args, nextDepth) : "*";
       const distinctPrefix = expr.args?.distinct ? "DISTINCT " : "";
       const overSql = expr.over ? ` ${formatWindowOver(expr.over)}` : "";
       rendered = `${fn}(${distinctPrefix}${argsSql})${overSql}`;
@@ -296,30 +299,30 @@ export function exprToSql(expr: any): string {
     case "window_func": {
       const fn = formatFunctionName(expr);
       if (fn === "EXISTS" && Array.isArray(expr.args?.value) && expr.args.value[0]) {
-        rendered = `EXISTS ${exprToSql(expr.args.value[0])}`;
+        rendered = `EXISTS ${exprToSql(expr.args.value[0], nextDepth)}`;
         break;
       }
       const argsSql = Array.isArray(expr.args?.value)
-        ? expr.args.value.map((item: any) => exprToSql(item)).filter(Boolean).join(", ")
+        ? expr.args.value.map((item: any) => exprToSql(item, nextDepth)).filter(Boolean).join(", ")
         : expr.args?.expr
-          ? exprToSql(expr.args.expr)
+          ? exprToSql(expr.args.expr, nextDepth)
           : expr.args
-            ? exprToSql(expr.args)
+            ? exprToSql(expr.args, nextDepth)
             : "";
       const overSql = expr.over ? ` ${formatWindowOver(expr.over)}` : "";
       rendered = `${fn}(${argsSql})${overSql}`;
       break;
     }
     case "case": {
-      const baseExpr = expr.expr ? ` ${exprToSql(expr.expr)}` : "";
+      const baseExpr = expr.expr ? ` ${exprToSql(expr.expr, nextDepth)}` : "";
       const branches = Array.isArray(expr.args)
         ? expr.args
             .map((branch: any) => {
               if (branch.type === "when") {
-                return `WHEN ${exprToSql(branch.cond)} THEN ${exprToSql(branch.result)}`;
+                return `WHEN ${exprToSql(branch.cond, nextDepth)} THEN ${exprToSql(branch.result, nextDepth)}`;
               }
               if (branch.type === "else") {
-                return `ELSE ${exprToSql(branch.result)}`;
+                return `ELSE ${exprToSql(branch.result, nextDepth)}`;
               }
               return "";
             })
@@ -330,7 +333,7 @@ export function exprToSql(expr: any): string {
       break;
     }
     case "cast": {
-      const inner = exprToSql(expr.expr);
+      const inner = exprToSql(expr.expr, nextDepth);
       const target = Array.isArray(expr.target)
         ? expr.target.map((t: any) => t.dataType).filter(Boolean).join("")
         : expr.target?.dataType || "";
@@ -340,7 +343,7 @@ export function exprToSql(expr: any): string {
     default: {
       const subAst = unwrapSelectAst(expr);
       if (subAst) {
-        rendered = `(${selectAstToSql(subAst)})`;
+        rendered = `(${selectAstToSql(subAst, nextDepth)})`;
       } else if (expr.value !== undefined && expr.value !== null) {
         rendered = String(expr.value);
       }
@@ -354,9 +357,10 @@ export function exprToSql(expr: any): string {
 }
 
 /** Formats a SELECT AST (including subqueries and CTE bodies) into compact readable SQL. */
-export function selectAstToSql(ast: any): string {
-  if (!ast || ast.type !== "select") return "";
+export function selectAstToSql(ast: any, depth = 0): string {
+  if (!ast || ast.type !== "select" || depth > MAX_AST_DEPTH) return "";
 
+  const nextDepth = depth + 1;
   const parts: string[] = [];
 
   const distinctStr = hasDistinctClause(ast) ? "DISTINCT " : "";
@@ -365,7 +369,7 @@ export function selectAstToSql(ast: any): string {
   } else if (Array.isArray(ast.columns)) {
     const cols = ast.columns
       .map((col: any) => {
-        const exprSql = exprToSql(col.expr);
+        const exprSql = exprToSql(col.expr, nextDepth);
         const alias = col.as ? ` AS ${extractIdentifierName(col.as)}` : "";
         return `${exprSql}${alias}`;
       })
@@ -379,7 +383,7 @@ export function selectAstToSql(ast: any): string {
       const item = ast.from[idx];
       const subAst = unwrapSelectAst(item.expr);
       const target = subAst
-        ? `(${selectAstToSql(subAst)})`
+        ? `(${selectAstToSql(subAst, nextDepth)})`
         : extractIdentifierName(item.table);
       const alias = item.as ? ` ${extractIdentifierName(item.as)}` : "";
       if (idx === 0) {
@@ -399,23 +403,25 @@ export function selectAstToSql(ast: any): string {
   }
 
   if (ast.where) {
-    parts.push(`WHERE ${exprToSql(ast.where)}`);
+    parts.push(`WHERE ${exprToSql(ast.where, nextDepth)}`);
   }
 
   if (ast.groupby?.columns?.length) {
-    const groupCols = ast.groupby.columns.map((c: any) => exprToSql(c)).filter(Boolean);
+    const groupCols = ast.groupby.columns
+      .map((c: any) => exprToSql(c, nextDepth))
+      .filter(Boolean);
     if (groupCols.length > 0) {
       parts.push(`GROUP BY ${groupCols.join(", ")}`);
     }
   }
 
   if (ast.having) {
-    parts.push(`HAVING ${exprToSql(ast.having)}`);
+    parts.push(`HAVING ${exprToSql(ast.having, nextDepth)}`);
   }
 
   if (Array.isArray(ast.orderby) && ast.orderby.length > 0) {
     const orderCols = ast.orderby
-      .map((o: any) => `${exprToSql(o.expr)} ${o.type || "ASC"}`)
+      .map((o: any) => `${exprToSql(o.expr, nextDepth)} ${o.type || "ASC"}`)
       .filter(Boolean);
     if (orderCols.length > 0) {
       parts.push(`ORDER BY ${orderCols.join(", ")}`);
@@ -430,14 +436,21 @@ export function selectAstToSql(ast: any): string {
   return parts.join(" ");
 }
 
-function collectBaseTables(ast: any, out: string[], visited = new WeakSet<object>()) {
-  if (!ast || typeof ast !== "object" || visited.has(ast)) return;
+function collectBaseTables(
+  ast: any,
+  out: string[],
+  visited = new WeakSet<object>(),
+  depth = 0,
+) {
+  if (!ast || typeof ast !== "object" || visited.has(ast) || depth > MAX_AST_DEPTH) {
+    return;
+  }
   visited.add(ast);
   if (Array.isArray(ast.from)) {
     for (const item of ast.from) {
       const subAst = unwrapSelectAst(item.expr);
       if (subAst) {
-        collectBaseTables(subAst, out, visited);
+        collectBaseTables(subAst, out, visited, depth + 1);
       } else {
         const tbl = extractIdentifierName(item.table);
         if (tbl) out.push(tbl);
@@ -452,9 +465,13 @@ function inspectNestedSelect(
   windowFunctions: WindowFunctionInfo[],
   hasAggregateRef: { value: boolean },
   visited: WeakSet<object>,
+  depth = 0,
 ) {
-  if (!ast || typeof ast !== "object" || visited.has(ast)) return;
+  if (!ast || typeof ast !== "object" || visited.has(ast) || depth > MAX_AST_DEPTH) {
+    return;
+  }
   visited.add(ast);
+  const nextDepth = depth + 1;
 
   if (Array.isArray(ast.from)) {
     for (const item of ast.from) {
@@ -465,10 +482,10 @@ function inspectNestedSelect(
           alias: extractIdentifierName(item.as) || undefined,
           ast: derived,
         });
-        inspectNestedSelect(derived, subqueries, windowFunctions, hasAggregateRef, visited);
+        inspectNestedSelect(derived, subqueries, windowFunctions, hasAggregateRef, visited, nextDepth);
       }
       if (item.on) {
-        walkExpr(item.on, "WHERE", undefined, subqueries, windowFunctions, hasAggregateRef, visited);
+        walkExpr(item.on, "WHERE", undefined, subqueries, windowFunctions, hasAggregateRef, visited, nextDepth);
       }
     }
   }
@@ -476,19 +493,19 @@ function inspectNestedSelect(
   if (Array.isArray(ast.columns)) {
     for (const col of ast.columns) {
       const alias = extractIdentifierName(col.as) || undefined;
-      walkExpr(col.expr, "SELECT", alias, subqueries, windowFunctions, hasAggregateRef, visited);
+      walkExpr(col.expr, "SELECT", alias, subqueries, windowFunctions, hasAggregateRef, visited, nextDepth);
     }
   }
 
   if (ast.where) {
-    walkExpr(ast.where, "WHERE", undefined, subqueries, windowFunctions, hasAggregateRef, visited);
+    walkExpr(ast.where, "WHERE", undefined, subqueries, windowFunctions, hasAggregateRef, visited, nextDepth);
   }
   if (ast.having) {
-    walkExpr(ast.having, "HAVING", undefined, subqueries, windowFunctions, hasAggregateRef, visited);
+    walkExpr(ast.having, "HAVING", undefined, subqueries, windowFunctions, hasAggregateRef, visited, nextDepth);
   }
   if (Array.isArray(ast.orderby)) {
     for (const orderItem of ast.orderby) {
-      walkExpr(orderItem.expr, "SELECT", undefined, subqueries, windowFunctions, hasAggregateRef, visited);
+      walkExpr(orderItem.expr, "SELECT", undefined, subqueries, windowFunctions, hasAggregateRef, visited, nextDepth);
     }
   }
 }
@@ -501,13 +518,15 @@ function walkExpr(
   windows: WindowFunctionInfo[],
   hasAggregateRef: { value: boolean },
   visited: WeakSet<object>,
+  depth = 0,
 ) {
-  if (!expr || typeof expr !== "object") return;
+  if (!expr || typeof expr !== "object" || depth > MAX_AST_DEPTH) return;
+  const nextDepth = depth + 1;
 
   const subAst = unwrapSelectAst(expr);
   if (subAst) {
     subqueries.push({ location, alias, ast: subAst });
-    inspectNestedSelect(subAst, subqueries, windows, hasAggregateRef, visited);
+    inspectNestedSelect(subAst, subqueries, windows, hasAggregateRef, visited, nextDepth);
     return;
   }
 
@@ -532,23 +551,23 @@ function walkExpr(
     hasAggregateRef.value = true;
   }
 
-  if (expr.left) walkExpr(expr.left, location, undefined, subqueries, windows, hasAggregateRef, visited);
-  if (expr.right) walkExpr(expr.right, location, undefined, subqueries, windows, hasAggregateRef, visited);
-  if (expr.expr) walkExpr(expr.expr, location, undefined, subqueries, windows, hasAggregateRef, visited);
-  if (expr.cond) walkExpr(expr.cond, location, undefined, subqueries, windows, hasAggregateRef, visited);
-  if (expr.result) walkExpr(expr.result, location, undefined, subqueries, windows, hasAggregateRef, visited);
+  if (expr.left) walkExpr(expr.left, location, undefined, subqueries, windows, hasAggregateRef, visited, nextDepth);
+  if (expr.right) walkExpr(expr.right, location, undefined, subqueries, windows, hasAggregateRef, visited, nextDepth);
+  if (expr.expr) walkExpr(expr.expr, location, undefined, subqueries, windows, hasAggregateRef, visited, nextDepth);
+  if (expr.cond) walkExpr(expr.cond, location, undefined, subqueries, windows, hasAggregateRef, visited, nextDepth);
+  if (expr.result) walkExpr(expr.result, location, undefined, subqueries, windows, hasAggregateRef, visited, nextDepth);
 
   if (Array.isArray(expr.args)) {
     for (const arg of expr.args) {
-      walkExpr(arg, location, undefined, subqueries, windows, hasAggregateRef, visited);
+      walkExpr(arg, location, undefined, subqueries, windows, hasAggregateRef, visited, nextDepth);
     }
   } else if (expr.args) {
-    walkExpr(expr.args, location, undefined, subqueries, windows, hasAggregateRef, visited);
+    walkExpr(expr.args, location, undefined, subqueries, windows, hasAggregateRef, visited, nextDepth);
   }
 
   if (Array.isArray(expr.value)) {
     for (const item of expr.value) {
-      walkExpr(item, location, undefined, subqueries, windows, hasAggregateRef, visited);
+      walkExpr(item, location, undefined, subqueries, windows, hasAggregateRef, visited, nextDepth);
     }
   }
 }

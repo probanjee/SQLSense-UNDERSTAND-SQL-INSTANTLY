@@ -33,9 +33,11 @@ function collectWhereBaseColumns(
   aliasToSource: Map<string, string>,
   baseCols: string[],
   computedRefs: string[],
+  depth = 0,
 ) {
-  if (!expr || typeof expr !== "object") return;
+  if (!expr || typeof expr !== "object" || depth > 32) return;
   if (unwrapSelectAst(expr)) return;
+  const nextDepth = depth + 1;
 
   if (expr.type === "column_ref") {
     const table = extractIdentifierName(expr.table);
@@ -57,30 +59,30 @@ function collectWhereBaseColumns(
   }
 
   if (expr.left) {
-    collectWhereBaseColumns(expr.left, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+    collectWhereBaseColumns(expr.left, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs, nextDepth);
   }
   if (expr.right) {
-    collectWhereBaseColumns(expr.right, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+    collectWhereBaseColumns(expr.right, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs, nextDepth);
   }
   if (expr.expr) {
-    collectWhereBaseColumns(expr.expr, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+    collectWhereBaseColumns(expr.expr, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs, nextDepth);
   }
   if (expr.cond) {
-    collectWhereBaseColumns(expr.cond, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+    collectWhereBaseColumns(expr.cond, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs, nextDepth);
   }
   if (expr.result) {
-    collectWhereBaseColumns(expr.result, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+    collectWhereBaseColumns(expr.result, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs, nextDepth);
   }
   if (Array.isArray(expr.args)) {
     for (const arg of expr.args) {
-      collectWhereBaseColumns(arg, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+      collectWhereBaseColumns(arg, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs, nextDepth);
     }
   } else if (expr.args) {
-    collectWhereBaseColumns(expr.args, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+    collectWhereBaseColumns(expr.args, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs, nextDepth);
   }
   if (Array.isArray(expr.value)) {
     for (const item of expr.value) {
-      collectWhereBaseColumns(item, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs);
+      collectWhereBaseColumns(item, virtualTables, computedAliases, aliasToSource, baseCols, computedRefs, nextDepth);
     }
   }
 }

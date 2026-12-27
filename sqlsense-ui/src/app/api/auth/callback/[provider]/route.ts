@@ -9,12 +9,26 @@ import {
   verifyOAuthState,
 } from "@/lib/auth/oauth";
 import { getRequestOrigin, isSecureRequest } from "@/lib/auth/origin";
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitResponse,
+} from "@/lib/auth/rateLimit";
 import { createSessionToken, setSessionCookie } from "@/lib/auth/session";
 
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ provider: string }> },
 ) {
+  const ipLimit = checkRateLimit(
+    `oauth-cb:ip:${getClientIp(request)}`,
+    30,
+    10 * 60 * 1000,
+  );
+  if (!ipLimit.allowed) {
+    return rateLimitResponse(ipLimit.retryAfterSeconds);
+  }
+
   const origin = getRequestOrigin(request);
   const secure = isSecureRequest(request);
   const { provider } = await context.params;
@@ -42,7 +56,12 @@ export async function GET(
   const state = request.nextUrl.searchParams.get("state");
   const cookieToken = request.cookies.get(OAUTH_STATE_COOKIE)?.value;
 
-  if (!code) {
+  if (
+    !code ||
+    code.length > 2048 ||
+    !state ||
+    state.length > 256
+  ) {
     return redirectWithError("oauth_failed");
   }
 

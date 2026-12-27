@@ -36,11 +36,31 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: process.cwd(),
+  images: {
+    unoptimized: true,
+  },
   async headers() {
     return [
       {
         source: "/:path((?!_next).*)",
         headers: securityHeaders,
+      },
+      {
+        source: "/api/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "private, no-store, no-cache, must-revalidate",
+          },
+          {
+            key: "Pragma",
+            value: "no-cache",
+          },
+          {
+            key: "Vary",
+            value: "Cookie",
+          },
+        ],
       },
       {
         source: "/sw.js",

@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
 
+mongoose.set("sanitizeFilter", true);
+mongoose.set("strictQuery", true);
+
 interface MongooseCache {
   conn: typeof mongoose | null;
   promise: Promise<typeof mongoose> | null;

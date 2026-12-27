@@ -1,7 +1,11 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 import { getOAuthErrorMessage, getOAuthStartPath } from "../../features/auth/oauthClient";
-import { isSecureRequest } from "./origin";
+import {
+  isSameOriginRequest,
+  isSecureRequest,
+  readJsonBodyWithLimit,
+} from "./origin";
 import { checkRateLimit, resetRateLimitsForTest } from "./rateLimit";
 import {
   AuthConfigError,
@@ -97,5 +101,54 @@ describe("session and OAuth helpers", () => {
     expect(blocked.allowed).toBe(false);
     expect(blocked.retryAfterSeconds).toBeGreaterThanOrEqual(1);
     expect(checkRateLimit("k", 2, 10_000, start + 10_001).allowed).toBe(true);
+  });
+
+  it("blocks cross-site CSRF origins/Sec-Fetch-Site and enforces JSON body limits", async () => {
+    const okReq = new NextRequest("https://sqlsense.test/api/queries", {
+      method: "POST",
+      headers: {
+        origin: "https://sqlsense.test",
+        "sec-fetch-site": "same-origin",
+      },
+    });
+    expect(isSameOriginRequest(okReq)).toBe(true);
+
+    const crossSiteReq = new NextRequest("https://sqlsense.test/api/queries", {
+      method: "POST",
+      headers: { "sec-fetch-site": "cross-site" },
+    });
+    expect(isSameOriginRequest(crossSiteReq)).toBe(false);
+
+    const evilOriginReq = new NextRequest("https://sqlsense.test/api/queries", {
+      method: "POST",
+      headers: { origin: "https://evil.example" },
+    });
+    expect(isSameOriginRequest(evilOriginReq)).toBe(false);
+
+    const badMimeReq = new NextRequest("https://sqlsense.test/api/auth/sign-in", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "email=a@b.com",
+    });
+    const mimeRes = await readJsonBodyWithLimit(badMimeReq, 1024);
+    expect(mimeRes.ok).toBe(false);
+    if (!mimeRes.ok) expect(mimeRes.response.status).toBe(415);
+
+    const hugeReq = new NextRequest("https://sqlsense.test/api/auth/sign-in", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ data: "x".repeat(2000) }),
+    });
+    const hugeRes = await readJsonBodyWithLimit(hugeReq, 256);
+    expect(hugeRes.ok).toBe(false);
+    if (!hugeRes.ok) expect(hugeRes.response.status).toBe(413);
+
+    const validReq = new NextRequest("https://sqlsense.test/api/auth/sign-in", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ok: true }),
+    });
+    const validRes = await readJsonBodyWithLimit(validReq, 1024);
+    expect(validRes.ok).toBe(true);
   });
 });
