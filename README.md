@@ -19,7 +19,10 @@ SQL learners often need to understand unfamiliar queries without creating sample
 - Simple, Intermediate, and Advanced complexity classification
 - Rule-based optimization guidance
 - Logical query-flow visualization
-- Email/password, GitHub OAuth, and Google OAuth authentication with signed HttpOnly session cookies
+- Email/password, GitHub OAuth, Google OAuth, and passwordless Email OTP sign-in with signed HttpOnly session cookies
+- SMTP mailing system (Nodemailer): Welcome email on registration, 6-digit Email OTP verification / password reset / account-deletion codes, and Account Deleted confirmation email
+- Account management (`/account`) with profile settings (`fullName`, optional `phoneNumber` display with Email-only OTP notice) and a 2.5-second Long-Press Delete Account flow
+- Interactive SQL Practice Arena (`/practice` and `/practice/[id]`) featuring **300 problems** (100 Easy, 100 Intermediate, 100 Hard) across 20 schemas with AST validation and MongoDB/local progress sync
 - Per-user saved-query history stored in MongoDB (Mongoose) and scoped to the authenticated user
 - Dashboard statistics derived from saved queries
 - Interactive visual execution pipeline explaining planner evaluation stages
@@ -33,8 +36,8 @@ SQL learners often need to understand unfamiliar queries without creating sample
 - Tailwind CSS v4 and minimal Radix UI / Sonner primitives
 - `node-sql-parser` (MySQL + PostgreSQL dialect builds) for AST generation
 - Zod for runtime validation
-- MongoDB Atlas + Mongoose for user and saved-query persistence
-- `jose` + `bcryptjs` + OAuth 2.0 (PKCE) for authentication
+- MongoDB Atlas + Mongoose for user, OTP token, saved-query, and practice-progress persistence
+- `jose` + `bcryptjs` + OAuth 2.0 (PKCE) + Nodemailer SMTP for authentication and transactional emails
 - Vitest for unit tests
 - Vercel for deployment
 
@@ -49,11 +52,11 @@ SQL learners often need to understand unfamiliar queries without creating sample
 │   ├── public/logo.png       # Horizontal SQLSense brand logo
 │   ├── public/icons/         # Multi-size (192, 512) & maskable PWA icons
 │   ├── public/sw.js          # Service worker for offline-safe public shell
-│   ├── src/app/              # App Router pages, manifest.ts, icons & API routes
-│   ├── src/components/       # Layout, BrandMark, InstallAppButton, SqlCodeEditor, SqlVisualExplainer
-│   ├── src/features/         # Auth, PWA install helpers, SQL engine & history logic
-│   ├── src/lib/              # MongoDB connection & auth/rate-limit helpers
-│   ├── src/models/           # Mongoose User and SavedQuery schemas
+│   ├── src/app/              # App Router pages (incl. /practice, /account), manifest.ts & API routes
+│   ├── src/components/       # Layout, BrandMark, InstallAppButton, LongPressDeleteButton, SqlCodeEditor, SqlVisualExplainer
+│   ├── src/features/         # Auth, 300-question SQL practice curriculum & validator, PWA helpers, SQL engine & history
+│   ├── src/lib/              # MongoDB connection, Nodemailer SMTP templates/mailer & auth/OTP/rate-limit helpers
+│   ├── src/models/           # Mongoose User, SavedQuery, OtpToken & PracticeProgress schemas
 │   └── .env.example          # Environment variable template
 ├── LICENSE
 └── README.md
@@ -87,18 +90,20 @@ flowchart TB
 
   subgraph Server["Next.js 16 Server & Security Layer"]
     Headers["next.config.ts (CSP, HSTS, X-Frame-Options, SW Headers)"]
-    AuthRoutes["Auth API (/api/auth/* — sign-up, sign-in, sign-out, session, oauth, callback)"]
-    QueryRoutes["Queries API (/api/queries/* — bounded GET, POST, DELETE)"]
-    Sec["lib/auth/* (rateLimit, session JWT HS256, PKCE OAuth, origin HTTPS check)"]
+    AuthRoutes["Auth & Account API (/api/auth/*, /api/account)"]
+    Mail["Nodemailer SMTP (Welcome, OTP, Delete Mail)"]
+    QueryRoutes["Queries & Practice API (/api/queries/*, /api/practice/progress)"]
+    Sec["lib/auth/* (rateLimit, session JWT HS256, HMAC-SHA256 OTP, PKCE OAuth)"]
     Headers --> AuthRoutes
     Headers --> QueryRoutes
     AuthRoutes --> Sec
+    AuthRoutes --> Mail
     QueryRoutes --> Sec
   end
 
   subgraph External["Identity & Persistence"]
     OAuth["GitHub & Google OAuth 2.0 (PKCE S256 + Verified Email)"]
-    Mongo[("MongoDB Atlas (User & SavedQuery via Mongoose)")]
+    Mongo[("MongoDB Atlas (User, OtpToken, SavedQuery, PracticeProgress)")]
   end
 
   AuthRoutes <-->|"PKCE + CSRF state"| OAuth
@@ -120,7 +125,7 @@ flowchart TB
 3. **PWA & Offline Shell Layer (`public/`, `src/app/manifest.ts`, `src/features/pwa/`):**
    - `manifest.ts` serves `/manifest.webmanifest` with transparent and maskable PNG icons (`192x192`, `512x512`, `apple-icon.png`).
    - `InstallAppButton` tracks `beforeinstallprompt` / `appinstalled` / `display-mode: standalone` via `useSyncExternalStore` and shows platform-specific guidance on Safari/Firefox/non-Chromium browsers via a Portal dialog.
-   - `public/sw.js` (`sqlsense-shell-v2`) uses network-first caching for public pages (`/`, `/examples`, `/about`, `/privacy`, `/terms`) and cache-first for static assets, while never caching `/api/*`, `/dashboard`, `/history`, `/sign-in`, or `/sign-up`.
+   - `public/sw.js` (`sqlsense-shell-v3`) uses network-first caching for public pages (`/`, `/examples`, `/practice`, `/about`, `/privacy`, `/terms`) and cache-first for static assets, while never caching `/api/*`, `/dashboard`, `/history`, `/account`, `/sign-in`, or `/sign-up`.
 4. **API, Security & Auth Layer (`src/app/api/`, `src/lib/auth/`, `next.config.ts`):**
    - `next.config.ts` attaches strict security headers (disabling `'unsafe-eval'` in production CSP) and `Cache-Control: no-cache` + `Service-Worker-Allowed: /` for `/sw.js`.
    - `rateLimit.ts` enforces fixed-window request limits on `POST /api/auth/sign-in`, `POST /api/auth/sign-up`, and `POST /api/queries`.
@@ -142,17 +147,35 @@ SQLSense uses **MongoDB Atlas** with **Mongoose** (`sqlsense-ui/src/lib/db/mongo
 ```mermaid
 erDiagram
   USER ||--o{ SAVED_QUERY : owns
+  USER ||--o| PRACTICE_PROGRESS : tracks
 
   USER {
     ObjectId _id PK
     string email UK "required, lowercase, max 254"
     string fullName "required, max 100"
+    boolean emailVerified "default false (true on OAuth/OTP)"
+    string phoneNumber "optional profile contact"
     string passwordHash "optional bcryptjs hash (12 rounds)"
     string githubId UK "optional, sparse unique"
     string googleId UK "optional, sparse unique"
     string avatarUrl "optional"
     Date createdAt
     Date updatedAt
+  }
+
+  OTP_TOKEN {
+    ObjectId _id PK
+    string email "indexed with purpose"
+    string purpose "verify_email | sign_in | reset_password | delete_account"
+    string codeHash "HMAC-SHA256 using AUTH_SECRET"
+    number attempts "max 5 before invalidation"
+    Date expiresAt "MongoDB TTL index"
+  }
+
+  PRACTICE_PROGRESS {
+    ObjectId _id PK
+    ObjectId userId UK "ref User"
+    array solvedIds "1..300"
   }
 
   SAVED_QUERY {
@@ -166,7 +189,9 @@ erDiagram
   }
 ```
 
-- **`User` (`sqlsense-ui/src/models/User.ts`):** Stores credentials users and OAuth users in one unified collection. `githubId` and `googleId` use sparse unique indexes so email/password accounts don't collide when those fields are unset.
+- **`User` (`sqlsense-ui/src/models/User.ts`):** Stores credentials users, verified/unverified email flags, optional phone contact, and OAuth links in one unified collection. `githubId` and `googleId` use sparse unique indexes so email/password accounts don't collide when those fields are unset.
+- **`OtpToken` (`sqlsense-ui/src/models/OtpToken.ts`):** Stores single-use HMAC-SHA256 hashed 6-digit email OTP codes with a 5-attempt cap and MongoDB TTL expiration.
+- **`PracticeProgress` (`sqlsense-ui/src/models/PracticeProgress.ts`):** Stores solved SQL challenge IDs (`1..300`) keyed by `userId`.
 - **`SavedQuery` (`sqlsense-ui/src/models/SavedQuery.ts`):** Stores explained queries per user with a compound index `{ userId: 1, createdAt: -1 }` for descending history/dashboard lookups.
 
 ### System & data flow
@@ -227,7 +252,9 @@ flowchart LR
 
 - **Cross-platform PWA Installability:** Added [manifest.ts](sqlsense-ui/src/app/manifest.ts), offline-safe service worker [sw.js](sqlsense-ui/public/sw.js), `192`/`512`/maskable/`apple-icon` PNG assets, and [InstallAppButton.tsx](sqlsense-ui/src/components/InstallAppButton.tsx) + [installUtils.ts](sqlsense-ui/src/features/pwa/installUtils.ts) supporting native Chromium install prompts (`beforeinstallprompt`) as well as iPhone/iPad Safari, macOS Safari, and Firefox install guides.
 - **Custom Brand Identity Assets:** Replaced the prior ~4 MB placeholder assets with a transparent cropped wordmark ([logo.png](sqlsense-ui/public/logo.png), ~126 KB), rounded dark app icon ([icon.png](sqlsense-ui/src/app/icon.png), ~250 KB), and updated vector [BrandMark.tsx](sqlsense-ui/src/components/BrandMark.tsx).
-- **Expanded Verification Coverage:** Grew unit tests to **7 test files / 43 tests** covering all 9 shipped SQL examples ([examples.ts](sqlsense-ui/src/features/sql/examples.ts)), SQL/OS/DoS injection guards, visual pipeline ordering, rate limits, CSRF/body limits, cookie security flags, and PWA device detection.
+- **Account Management, SMTP Mailing & Email OTP:** Added Nodemailer SMTP templates/delivery ([mailer.ts](sqlsense-ui/src/lib/mail/mailer.ts)), HMAC-SHA256 6-digit email OTP flows ([otp.ts](sqlsense-ui/src/lib/auth/otp.ts)) for email verification, passwordless OTP sign-in, password reset, and account deletion confirmation, plus `/account` featuring a 2.5-second Long-Press Delete Account control ([LongPressDeleteButton.tsx](sqlsense-ui/src/components/LongPressDeleteButton.tsx)).
+- **300-Question SQL Practice Arena:** Added `/practice` and `/practice/[id]` with **100 Easy, 100 Intermediate, and 100 Hard** challenges across 20 schemas, AST structural solution grading ([validator.ts](sqlsense-ui/src/features/practice/validator.ts)), visual stage explainers, and MongoDB/local progress sync (`/api/practice/progress`).
+- **Expanded Verification Coverage:** Automated Vitest tests validate all 9 shipped SQL examples ([examples.ts](sqlsense-ui/src/features/sql/examples.ts)), all 300 SQL practice questions + negative AST cases ([practice.test.ts](sqlsense-ui/src/features/practice/practice.test.ts)), transactional email builders & HTML escaping ([mailer.test.ts](sqlsense-ui/src/lib/mail/mailer.test.ts)), SQL/OS/DoS injection guards, visual pipeline ordering, rate limits, CSRF/body limits, cookie security flags, and PWA device detection.
 
 ## Local setup
 
@@ -274,7 +301,15 @@ GITHUB_CLIENT_ID=your-github-client-id
 GITHUB_CLIENT_SECRET=your-github-client-secret
 GOOGLE_CLIENT_ID=your-google-client-id
 GOOGLE_CLIENT_SECRET=your-google-client-secret
+# Optional Gmail / Nodemailer SMTP settings (needed for welcome, OTP, and delete confirmation emails)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_USER=your-gmail-address@gmail.com
+SMTP_PASS=your-16-char-gmail-app-password
+EMAIL_FROM=SQLSense <your-gmail-address@gmail.com>
 ```
+
+> **Note:** For Gmail SMTP, use a Google Account 16-character App Password (with 2-Step Verification enabled) rather than your regular account password. SMS OTP delivery requires no provider key because phone OTP is disabled—OTP delivery runs strictly over email.
 
 `.env.local` is ignored by Git. Never commit real credentials.
 

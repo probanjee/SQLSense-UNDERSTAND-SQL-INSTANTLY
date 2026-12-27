@@ -19,6 +19,7 @@ export default function Layout({ children, currentPage }: LayoutProps) {
   const navItems = [
     { label: "Workbench", path: "/" },
     { label: "Examples", path: "/examples" },
+    { label: "Practice", path: "/practice" },
     { label: "Dashboard", path: "/dashboard" },
     { label: "History", path: "/history" },
     { label: "About", path: "/about" },
@@ -73,9 +74,17 @@ export default function Layout({ children, currentPage }: LayoutProps) {
             <InstallAppButton />
             {user ? (
               <>
-                <span className="font-mono text-xs text-[#5e554a] bg-[#efe9df] border border-[rgba(31,27,22,0.08)] px-2.5 py-1.5 rounded-md max-w-[170px] lg:max-w-[210px] truncate">
+                <Link
+                  href="/account"
+                  title="Account settings, email OTP & account deletion"
+                  className={`font-mono text-xs px-2.5 py-1.5 rounded-md max-w-[160px] lg:max-w-[200px] truncate border transition-colors duration-150 ${
+                    isActive("/account")
+                      ? "bg-[#1d4ed8] text-white border-[#1d4ed8]"
+                      : "text-[#5e554a] bg-[#efe9df] border-[rgba(31,27,22,0.08)] hover:border-[#1d4ed8] hover:text-[#1d4ed8]"
+                  }`}
+                >
                   {user.email || user.fullName}
-                </span>
+                </Link>
                 <button
                   type="button"
                   onClick={() => signOut()}
@@ -144,9 +153,17 @@ export default function Layout({ children, currentPage }: LayoutProps) {
                 <InstallAppButton className="w-full h-10 text-[14px]" />
                 {user ? (
                   <>
-                    <span className="px-3 py-1.5 font-mono text-xs text-[#5e554a] break-all">
-                      {user.email || user.fullName}
-                    </span>
+                    <Link
+                      href="/account"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`px-3 py-2 rounded-lg font-mono text-xs break-all border transition-colors ${
+                        isActive("/account")
+                          ? "bg-[#1d4ed8] text-white border-[#1d4ed8]"
+                          : "bg-[#efe9df]/60 text-[#5e554a] border-[rgba(31,27,22,0.08)] hover:text-[#1f1b16]"
+                      }`}
+                    >
+                      {user.email || user.fullName} — Account settings
+                    </Link>
                     <button
                       type="button"
                       onClick={() => {
@@ -225,6 +242,14 @@ export default function Layout({ children, currentPage }: LayoutProps) {
                     className="hover:text-[#1f1b16] transition-colors duration-150"
                   >
                     Examples
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/practice"
+                    className="hover:text-[#1f1b16] transition-colors duration-150"
+                  >
+                    Practice (300)
                   </Link>
                 </li>
                 <li>
