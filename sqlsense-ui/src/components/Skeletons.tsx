@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Loader3D } from "@/components/Loader3D";
 
 interface SkeletonProps {
   className?: string;
@@ -16,24 +17,31 @@ export function SkeletonBlock({ className = "" }: SkeletonProps) {
 }
 
 export function SlowNetworkBanner({ show }: { show?: boolean }) {
-  const [delayedShow, setDelayedShow] = useState(false);
+  const [slowHold, setSlowHold] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setDelayedShow(true);
+      setSlowHold(true);
     }, 1600);
     return () => window.clearTimeout(timer);
   }, []);
 
-  if (!show && !delayedShow) return null;
+  const isSlow = Boolean(show || slowHold);
 
   return (
-    <div className="mb-5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#fffbeb] border border-[#fde68a] text-[12px] text-[#92400e]">
-      <span
-        className="w-2 h-2 rounded-full bg-[#f59e0b] animate-pulse"
-        aria-hidden="true"
-      />
-      <span>Network is taking a moment — holding your workspace ready...</span>
+    <div
+      className={`mb-5 inline-flex items-center gap-3 px-3.5 py-1.5 rounded-full border text-[12px] transition-colors ${
+        isSlow
+          ? "bg-[#fffbeb] border-[#fde68a] text-[#92400e]"
+          : "bg-[#fdfbf7] border-[rgba(31,27,22,0.12)] text-[#5e554a]"
+      }`}
+    >
+      <Loader3D size="sm" />
+      <span className="font-medium">
+        {isSlow
+          ? "Network is taking a moment — holding your workspace ready..."
+          : "Preparing SQLSense workspace..."}
+      </span>
     </div>
   );
 }

@@ -204,4 +204,94 @@ input::-ms-clear {
     animation: none;
     background: #2b2b2b;
   }
+  .sqlsense-cube-spin,
+  .sqlsense-orbit-spin,
+  .sqlsense-float-3d,
+  .sqlsense-shadow-3d,
+  .sqlsense-sweep-bar {
+    animation: none !important;
+  }
+}
+
+.sqlsense-scene-3d {
+  perspective: 900px;
+}
+
+.sqlsense-preserve-3d {
+  transform-style: preserve-3d;
+}
+
+@keyframes sqlsense-cube-rotate {
+  0% {
+    transform: rotateX(-24deg) rotateY(0deg);
+  }
+  50% {
+    transform: rotateX(-16deg) rotateY(180deg);
+  }
+  100% {
+    transform: rotateX(-24deg) rotateY(360deg);
+  }
+}
+
+@keyframes sqlsense-float-bob {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes sqlsense-shadow-pulse {
+  0%,
+  100% {
+    transform: scaleX(1) scaleY(1);
+    opacity: 0.24;
+  }
+  50% {
+    transform: scaleX(0.82) scaleY(0.82);
+    opacity: 0.14;
+  }
+}
+
+@keyframes sqlsense-orbit-tilt {
+  0% {
+    transform: rotateX(68deg) rotateY(-12deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(68deg) rotateY(-12deg) rotateZ(360deg);
+  }
+}
+
+@keyframes sqlsense-bar-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.sqlsense-cube-spin {
+  transform-style: preserve-3d;
+  animation: sqlsense-cube-rotate 4.4s linear infinite;
+}
+
+.sqlsense-float-3d {
+  transform-style: preserve-3d;
+  animation: sqlsense-float-bob 2.6s ease-in-out infinite;
+}
+
+.sqlsense-shadow-3d {
+  animation: sqlsense-shadow-pulse 2.6s ease-in-out infinite;
+}
+
+.sqlsense-orbit-spin {
+  transform-style: preserve-3d;
+  animation: sqlsense-orbit-tilt 3.4s linear infinite;
+}
+
+.sqlsense-sweep-bar {
+  animation: sqlsense-bar-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }

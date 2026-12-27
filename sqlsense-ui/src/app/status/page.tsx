@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import Layout from "@/components/Layout";
+import { Loading3DStage } from "@/components/Loader3D";
 import {
   AccountSkeleton,
   DashboardSkeleton,
@@ -34,8 +35,14 @@ const ROUTE_BY_KIND: Partial<Record<StatusPageKind, string>> = {
 
 export default function StatusGalleryPage() {
   const [skeletonTab, setSkeletonTab] = useState<
-    "none" | "workbench" | "dashboard" | "history" | "account" | "practice"
-  >("none");
+    | "none"
+    | "loading3d"
+    | "workbench"
+    | "dashboard"
+    | "history"
+    | "account"
+    | "practice"
+  >("loading3d");
 
   return (
     <Layout currentPage="/status">
@@ -52,9 +59,14 @@ export default function StatusGalleryPage() {
                 networks.
               </p>
             </div>
-            <Link href="/" className="btn-secondary h-9 px-4 text-[13px]">
-              Back to workbench
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link href="/loading-3d" className="btn-primary h-9 px-4 text-[13px]">
+                Open 3D Loading Page
+              </Link>
+              <Link href="/" className="btn-secondary h-9 px-4 text-[13px]">
+                Back to workbench
+              </Link>
+            </div>
           </div>
 
           {/* Interactive Skeleton Body Previewer */}
@@ -73,6 +85,7 @@ export default function StatusGalleryPage() {
                 {(
                   [
                     ["none", "Hide preview"],
+                    ["loading3d", "3D Stage"],
                     ["workbench", "Workbench"],
                     ["dashboard", "Dashboard"],
                     ["history", "History"],
@@ -97,7 +110,8 @@ export default function StatusGalleryPage() {
             </div>
 
             {skeletonTab !== "none" && (
-              <div className="rounded-xl border border-[rgba(31,27,22,0.12)] bg-[#f7f4ee] overflow-hidden">
+              <div className="rounded-xl border border-[rgba(31,27,22,0.12)] bg-[#f7f4ee] overflow-hidden p-4">
+                {skeletonTab === "loading3d" && <Loading3DStage compact />}
                 {skeletonTab === "workbench" && <WorkbenchSkeleton />}
                 {skeletonTab === "dashboard" && <DashboardSkeleton />}
                 {skeletonTab === "history" && <HistorySkeleton />}

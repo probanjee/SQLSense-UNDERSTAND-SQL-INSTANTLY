@@ -245,11 +245,12 @@ export function StatusPageView({
           aria-valuemin={0}
           aria-valuemax={100}
         >
-          <div className="h-2.5 w-full rounded-full bg-[#efe9df] overflow-hidden border border-[rgba(31,27,22,0.08)]">
+          <div className="relative h-2.5 w-full rounded-full bg-[#efe9df] overflow-hidden border border-[rgba(31,27,22,0.08)]">
             <div
               className="h-full rounded-full bg-[#f59e0b] transition-all duration-300"
               style={{ width: `${Math.min(100, Math.max(12, progressPercent))}%` }}
             />
+            <div className="sqlsense-sweep-bar absolute inset-y-0 left-0 w-1/3 rounded-full bg-white/35" />
           </div>
         </div>
       )}
