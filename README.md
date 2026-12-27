@@ -1,7 +1,7 @@
 # SQLSense — Understand SQL Instantly
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Next.js](https://img.shields.io/badge/Next.js-15-black.svg?logo=nextdotjs)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black.svg?logo=nextdotjs)](https://nextjs.org/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248.svg?logo=mongodb)](https://www.mongodb.com/)
 [![Cost](https://img.shields.io/badge/Cost-%240-success.svg)](#cost)
 
@@ -24,6 +24,7 @@ SQL learners often need to understand unfamiliar queries without creating sample
 - Dashboard statistics derived from saved queries
 - Interactive visual execution pipeline explaining planner evaluation stages
 - Support for CTEs (`WITH`), subqueries, window functions, `DISTINCT`, `JOIN ... USING`, and `LIMIT / OFFSET`
+- Cross-platform Progressive Web App (PWA) install support for phone, tablet, and desktop
 - Warm-paper editorial workbench with VS Code Dark+ SQL syntax highlighting
 
 ## Tech stack
@@ -41,19 +42,90 @@ SQL learners often need to understand unfamiliar queries without creating sample
 
 ```text
 .
-├── sqlsense-ui/          # Deployable Next.js application
-│   ├── eslint.config.mjs # Flat ESLint configuration
-│   ├── next.config.ts    # Security headers & build config
-│   ├── public/logo.png   # Horizontal SQLSense brand logo
-│   ├── src/app/          # App Router pages (workbench, examples, dashboard, history, privacy, terms) & API routes
-│   ├── src/components/   # Shared Layout, BrandMark, SqlCodeEditor, and SqlVisualExplainer
-│   ├── src/features/     # Auth, SQL analysis engine, and history logic
-│   ├── src/lib/          # MongoDB connection & auth/rate-limit helpers
-│   ├── src/models/       # Mongoose User and SavedQuery schemas
-│   └── .env.example      # Environment variable template
+├── .github/workflows/ci.yml  # GitHub Actions CI (Node 22, lint, test, build)
+├── sqlsense-ui/              # Deployable Next.js application
+│   ├── eslint.config.mjs     # Flat ESLint configuration (core-web-vitals)
+│   ├── next.config.ts        # Security headers, CSP & service worker headers
+│   ├── public/logo.png       # Horizontal SQLSense brand logo
+│   ├── public/icons/         # Multi-size (192, 512) & maskable PWA icons
+│   ├── public/sw.js          # Service worker for offline-safe public shell
+│   ├── src/app/              # App Router pages, manifest.ts, icons & API routes
+│   ├── src/components/       # Layout, BrandMark, InstallAppButton, SqlCodeEditor, SqlVisualExplainer
+│   ├── src/features/         # Auth, PWA install helpers, SQL engine & history logic
+│   ├── src/lib/              # MongoDB connection & auth/rate-limit helpers
+│   ├── src/models/           # Mongoose User and SavedQuery schemas
+│   └── .env.example          # Environment variable template
 ├── LICENSE
 └── README.md
 ```
+
+## System architecture
+
+SQLSense separates **zero-trust browser SQL analysis** from **authenticated cloud persistence**, packaged with a lightweight **Progressive Web App (PWA)** shell:
+
+```mermaid
+flowchart TB
+  subgraph Client["Browser Runtime (Zero DB Execution)"]
+    UI["Next.js App Router UI (/ , /examples, /dashboard, /history, /about, /privacy, /terms)"]
+    Editor["SqlCodeEditor (VS Code Dark+ Tokens + Esc/Tab Exit)"]
+    Visual["SqlVisualExplainer (Ordered Execution Stage Diagrams)"]
+    PWA["InstallAppButton + installUtils (beforeinstallprompt & OS Guides)"]
+    SW["Service Worker (sw.js — Public Shell & Static Assets Only)"]
+
+    subgraph Engine["Client SQL Analysis Pipeline (src/features/sql/)"]
+      Guard["validation.ts (Zod: SELECT-only, 1–5000 chars)"]
+      Parse["parser.ts (MySQL Build -> PostgreSQL Fallback)"]
+      AST["astUtils.ts (CTEs, Subqueries, Windows, DISTINCT, JOIN/LIMIT AST)"]
+      Modules["complexity.ts | explainer.ts | flow.ts | optimizer.ts | visualPipeline.ts"]
+      Guard --> Parse --> AST --> Modules
+    end
+
+    UI --> Editor --> Engine
+    Modules --> Visual
+    UI --> PWA --> SW
+  end
+
+  subgraph Server["Next.js 16 Server & Security Layer"]
+    Headers["next.config.ts (CSP, HSTS, X-Frame-Options, SW Headers)"]
+    AuthRoutes["Auth API (/api/auth/* — sign-up, sign-in, sign-out, session, oauth, callback)"]
+    QueryRoutes["Queries API (/api/queries/* — bounded GET, POST, DELETE)"]
+    Sec["lib/auth/* (rateLimit, session JWT HS256, PKCE OAuth, origin HTTPS check)"]
+    Headers --> AuthRoutes
+    Headers --> QueryRoutes
+    AuthRoutes --> Sec
+    QueryRoutes --> Sec
+  end
+
+  subgraph External["Identity & Persistence"]
+    OAuth["GitHub & Google OAuth 2.0 (PKCE S256 + Verified Email)"]
+    Mongo[("MongoDB Atlas (User & SavedQuery via Mongoose)")]
+  end
+
+  AuthRoutes <-->|"PKCE + CSRF state"| OAuth
+  AuthRoutes <-->|"User lookup / upsert"| Mongo
+  QueryRoutes <-->|"Scoped by session.id"| Mongo
+  UI <-->|"HttpOnly session cookie + JSON"| AuthRoutes
+  UI <-->|"Save / list / delete queries"| QueryRoutes
+```
+
+### Architectural layers inside `sqlsense-ui/`
+
+1. **Presentation & Editor Layer (`src/app/`, `src/components/`):**
+   - App Router pages (`/`, `/examples`, `/dashboard`, `/history`, `/about`, `/privacy`, `/terms`, `/sign-in`, `/sign-up`) plus an App Router error boundary ([error.tsx](sqlsense-ui/src/app/error.tsx)) that avoids exposing raw error stacks.
+   - `SqlCodeEditor` synchronizes a transparent `<textarea>` with a lossless VS Code Dark+ highlighter (`highlightSql.ts`) and uses `Esc` → `Tab` exit handling for keyboard accessibility.
+   - `SqlVisualExplainer` maps `buildVisualPipeline(analysis)` into ordered execution stages (`CTE → FROM → JOIN → WHERE → GROUP BY → HAVING → SELECT / WINDOW → DISTINCT → ORDER BY → LIMIT`), keeping **Query profile → Steps** 1:1 with the stage count.
+2. **Client-Side SQL Engine (`src/features/sql/`):**
+   - Validates input (`sqlQuerySchema`: trimmed, 1–5000 chars, `SELECT`-only) in `validation.ts`, parses with `node-sql-parser/build/mysql` and falls back cleanly to `node-sql-parser/build/postgresql` in `parser.ts` (avoiding unused dialect bundles).
+   - `astUtils.ts` walks CTEs, derived tables, nested subqueries, window functions (`OVER (...)`), `DISTINCT`, string/`NULL`/`IN`/`BETWEEN` literals, `JOIN ... USING`, comma-separated joins, `LIMIT ... OFFSET ...`, and `UNION`/recursive CTE coverage warnings before feeding `complexity.ts`, `explainer.ts`, `flow.ts`, `optimizer.ts`, and `visualPipeline.ts`.
+3. **PWA & Offline Shell Layer (`public/`, `src/app/manifest.ts`, `src/features/pwa/`):**
+   - `manifest.ts` serves `/manifest.webmanifest` with transparent and maskable PNG icons (`192x192`, `512x512`, `apple-icon.png`).
+   - `InstallAppButton` tracks `beforeinstallprompt` / `appinstalled` / `display-mode: standalone` via `useSyncExternalStore` and shows platform-specific guidance on Safari/Firefox/non-Chromium browsers via a Portal dialog.
+   - `public/sw.js` (`sqlsense-shell-v2`) uses network-first caching for public pages (`/`, `/examples`, `/about`, `/privacy`, `/terms`) and cache-first for static assets, while never caching `/api/*`, `/dashboard`, `/history`, `/sign-in`, or `/sign-up`.
+4. **API, Security & Auth Layer (`src/app/api/`, `src/lib/auth/`, `next.config.ts`):**
+   - `next.config.ts` attaches strict security headers (disabling `'unsafe-eval'` in production CSP) and `Cache-Control: no-cache` + `Service-Worker-Allowed: /` for `/sw.js`.
+   - `rateLimit.ts` enforces fixed-window request limits on `POST /api/auth/sign-in`, `POST /api/auth/sign-up`, and `POST /api/queries`.
+   - `oauth.ts` performs PKCE (`S256`) + signed CSRF state validation (`crypto.timingSafeEqual`), requires verified emails, and blocks unverified-email pre-hijacking onto password accounts.
+   - `origin.ts` checks `x-forwarded-proto` and origin scheme for `Secure` cookies instead of assuming HTTPS whenever `NODE_ENV === "production"`.
 
 ## Database architecture & flow
 
@@ -62,6 +134,7 @@ SQLSense uses **MongoDB Atlas** with **Mongoose** (`sqlsense-ui/src/lib/db/mongo
 ### Connection lifecycle
 
 - `connectToDatabase()` maintains a process-level connection cache on `globalThis.__mongooseCache` (`{ conn, promise }`) with `bufferCommands: false` so Next.js hot reloads and Vercel serverless invocations reuse a single pool.
+- Before reusing a cached connection, it verifies `mongoose.connection.readyState === 1` and clears stale references if disconnected so subsequent requests reconnect cleanly.
 - `isMongoConfigured()` validates that `MONGODB_URI` is set with a `mongodb://` or `mongodb+srv://` scheme at request time rather than module import time, so static builds succeed without live database credentials. Failed connection promises clear the cache to allow clean retries.
 
 ### Collections & schemas
@@ -126,13 +199,39 @@ flowchart LR
    - **GitHub & Google OAuth:** `GET /api/auth/oauth/[provider]` stores a signed 10-minute `sqlsense_oauth_state` cookie containing a random CSRF `state` and PKCE `code_verifier` (`S256`). On return to `GET /api/auth/callback/[provider]`, the server verifies `state` via `crypto.timingSafeEqual`, exchanges the authorization code, requires a verified email from GitHub (`/user` + `/user/emails`) or Google (`userinfo`), links/creates the `User` document, sets `sqlsense_session`, and redirects to `/dashboard`.
 3. **Saved Query Persistence (`/api/queries` & `/api/queries/[id]`):**
    - Every handler authenticates the `sqlsense_session` cookie via `getRequestSession()` before touching MongoDB (`401` if missing/invalid).
-   - `GET /api/queries` returns queries matching `{ userId: session.id }` sorted newest-first for `/dashboard` and `/history`.
-   - `POST /api/queries` validates payloads with `savedQuerySchema` (Zod) and writes `{ userId: session.id, ... }` into `SavedQueryModel`.
+   - `GET /api/queries` returns queries matching `{ userId: session.id }` sorted newest-first, bounded via `.limit()` (default `100`, capped at `200`).
+   - `POST /api/queries` applies rate limiting, validates payloads with `savedQuerySchema` (Zod), and writes `{ userId: session.id, ... }` into `SavedQueryModel`.
    - `DELETE /api/queries/[id]` validates the 24-character MongoDB ObjectId (`savedQueryIdSchema`) and runs `findOneAndDelete({ _id, userId: session.id })` so users can only delete their own queries.
+
+## What changed, why & what's new
+
+### SQL engine & visual accuracy comparisons
+
+| Area | Before | After | Why it changed |
+|---|---|---|---|
+| **CTEs, Window Functions & `DISTINCT`** | Silently dropped `WITH` CTEs, `OVER (...)` windows, subqueries, and `DISTINCT`; often mislabeled queries as `Simple`. | Full AST detection via `astUtils.ts`; classified as `Advanced` with CTE, `SELECT + WINDOW`, and `DISTINCT` visual stages plus `UNION`/recursive CTE notices. | Prevent false-confident explanations on intermediate/advanced queries. |
+| **Parser Dialect & Bundle** | Loaded full `node-sql-parser` bundle (all 13 dialects) in MySQL mode only; Example #09 (`as rank`) threw a syntax error. | Imports only `mysql` + `postgresql` builds (`parser.ts`), trying MySQL first and falling back to PostgreSQL. | Fixes reserved-word aliases (`rank`, PG syntax) and trims 11 unused dialect parsers from the bundle. |
+| **Literals, `NULL`, Joins & `LIMIT`** | Dropped string literals (`'paid'`), `NULL` checks (`IS NOT NULL`), comma joins (`FROM a, b`), `JOIN USING`, `COUNT(DISTINCT)`, and `LIMIT OFFSET`. | Preserves quoted strings, `NULL`/`IN`/`BETWEEN`, comma joins (`COMMA JOIN`), `USING (...)`, `DISTINCT` aggregates, and `LIMIT / OFFSET`. | Eliminates broken fragments (`o.status =`, `IS NOT .`) and missing tables. |
+| **Steps Count & Index Optimizer** | Profile **Steps** didn't match Visual Explainer stages (off by 1); suggested indexing computed CTE/window aliases (`rn`) or raw aliases (`u.id`). | Synced profile **Steps** 1:1 with `buildVisualPipeline(analysis).length`; resolves aliases to base tables and excludes virtual CTE/window columns. | Ensures metrics match the stage diagram and avoids impossible index advice. |
+
+### Platform, security & dependency comparisons
+
+| Area | Before | After | Why it changed |
+|---|---|---|---|
+| **Framework & Linting** | Next.js `15.5.19` with legacy `.eslintrc.json`, deprecated `next lint`, and Vitest `2.1.9`. | Next.js `16.5.3` (Turbopack), flat `eslint.config.mjs` (React 19 strict rules fixed across pages), Vitest `5.1.2`, and CI aligned to Node `22`. | Removes Next 15 critical/high advisories, adopts React 19 hook rules cleanly, and keeps CI green. |
+| **Dependencies & Audit** | 51 unused UI template files + unused libs (`framer-motion`, `recharts`, `nanoid`, `next-themes`, etc.) + pinned old `postcss`/`nanoid` overrides (`82` audit issues; `29` prod). | Pruned dead files/packages, removed `test-output.css`, duplicate `postcss.config.cjs`, and `patches/`; updated lockfile (`0` critical / `0` high prod advisories, `1` moderate `semver`). | Shrinks install/attack surface and cleans template leftovers. |
+| **Auth & Cookie Security** | OAuth auto-linked verified emails onto unverified password accounts; `isSecureRequest` relied on `NODE_ENV`; no API rate limits; `'unsafe-eval'` always in CSP. | Blocks auto-linking onto password accounts (`password_account_exists`), checks HTTPS via `x-forwarded-proto`/origin, rate-limits auth & saves, removes prod `'unsafe-eval'`, and adds `readyState === 1` check. | Prevents pre-hijacking, brute-force bursts, and broken local `next start` cookies. |
+| **Error, Privacy & Accessibility** | Unchecked `ErrorBoundary` leaked stacks; `NaN` dates on invalid strings; plain-text Terms/Privacy; `Tab` trapped keyboard focus in SQL editor. | App Router `error.tsx` without stack leaks, `/privacy` & `/terms` pages + sign-in recovery guidance, `NaN` date guards, and `Esc` → `Tab` exit in `SqlCodeEditor`. | Protects users' privacy expectations, removes broken UI states, and fixes keyboard navigation. |
+
+### What's new
+
+- **Cross-platform PWA Installability:** Added [manifest.ts](sqlsense-ui/src/app/manifest.ts), offline-safe service worker [sw.js](sqlsense-ui/public/sw.js), `192`/`512`/maskable/`apple-icon` PNG assets, and [InstallAppButton.tsx](sqlsense-ui/src/components/InstallAppButton.tsx) + [installUtils.ts](sqlsense-ui/src/features/pwa/installUtils.ts) supporting native Chromium install prompts (`beforeinstallprompt`) as well as iPhone/iPad Safari, macOS Safari, and Firefox install guides.
+- **Custom Brand Identity Assets:** Replaced the prior ~4 MB placeholder assets with a transparent cropped wordmark ([logo.png](sqlsense-ui/public/logo.png), ~126 KB), rounded dark app icon ([icon.png](sqlsense-ui/src/app/icon.png), ~250 KB), and updated vector [BrandMark.tsx](sqlsense-ui/src/components/BrandMark.tsx).
+- **Expanded Verification Coverage:** Grew unit tests to **7 test files / 41 tests** covering all 9 shipped SQL examples ([examples.ts](sqlsense-ui/src/features/sql/examples.ts)), SQL engine edge cases, visual pipeline ordering, rate limits, cookie security flags, and PWA device detection.
 
 ## Local setup
 
-Prerequisites: Node.js 20+, pnpm 10+, Git, and a free MongoDB Atlas cluster.
+Prerequisites: Node.js 22+, pnpm 10+, Git, and a free MongoDB Atlas cluster.
 
 ```bash
 git clone <repository-url>

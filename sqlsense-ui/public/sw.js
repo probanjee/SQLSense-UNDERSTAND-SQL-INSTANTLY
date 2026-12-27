@@ -1,4 +1,5 @@
-const CACHE_VERSION = "sqlsense-shell-v1";
+const CACHE_VERSION = "sqlsense-shell-v2";
+const NO_OFFLINE_CACHE_PATHS = ["/dashboard", "/history", "/sign-in", "/sign-up"];
 const PRECACHE_URLS = [
   "/",
   "/examples",
@@ -43,8 +44,13 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never cache authenticated API endpoints or Next RSC/auth callbacks.
-  if (url.pathname.startsWith("/api/")) return;
+  // Never cache authenticated API endpoints or auth/private page routes.
+  if (
+    url.pathname.startsWith("/api/") ||
+    NO_OFFLINE_CACHE_PATHS.some((path) => url.pathname.startsWith(path))
+  ) {
+    return;
+  }
 
   // Network-first for HTML navigations so pages stay up to date when online,
   // falling back to cached shell when offline (client-side SQL analysis still works).
