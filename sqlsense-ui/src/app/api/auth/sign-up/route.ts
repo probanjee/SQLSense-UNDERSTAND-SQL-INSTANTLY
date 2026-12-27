@@ -17,6 +17,7 @@ import {
 import { serverErrorResponse } from "@/lib/auth/responses";
 import { createSessionToken, setSessionCookie } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/mongoose";
+import { sendWelcomeEmailSafe } from "@/lib/mail/mailer";
 import { UserModel } from "@/models/User";
 
 export async function POST(request: NextRequest) {
@@ -61,8 +62,11 @@ export async function POST(request: NextRequest) {
     const created = await UserModel.create({
       email: parsed.data.email,
       fullName: parsed.data.fullName,
+      emailVerified: false,
       passwordHash,
     });
+
+    void sendWelcomeEmailSafe(created.email, created.fullName);
 
     const user = {
       id: created._id.toString(),

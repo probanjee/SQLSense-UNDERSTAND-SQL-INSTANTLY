@@ -3,6 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { NextResponse } from "next/server";
 import { AuthConfigError, getAuthSecret, SessionUser } from "@/lib/auth/session";
 import { connectToDatabase, DatabaseConfigError } from "@/lib/db/mongoose";
+import { sendWelcomeEmailSafe } from "@/lib/mail/mailer";
 import { UserModel } from "@/models/User";
 
 export type OAuthProvider = "github" | "google";
@@ -358,13 +359,17 @@ export async function upsertOAuthUser(
       throw new OAuthFlowError("oauth_failed");
     }
 
-    if (!existingProviderId && user.passwordHash) {
+    if (!existingProviderId && user.passwordHash && !user.emailVerified) {
       throw new OAuthFlowError("password_account_exists");
     }
 
     let changed = false;
     if (!existingProviderId) {
       user[userIdField] = profile.providerUserId;
+      changed = true;
+    }
+    if (!user.emailVerified) {
+      user.emailVerified = true;
       changed = true;
     }
     if (!user.fullName && profile.fullName) {
@@ -382,9 +387,11 @@ export async function upsertOAuthUser(
     user = await UserModel.create({
       email,
       fullName: profile.fullName,
+      emailVerified: true,
       [userIdField]: profile.providerUserId,
       avatarUrl: profile.avatarUrl,
     });
+    void sendWelcomeEmailSafe(user.email, user.fullName);
   }
 
   return {

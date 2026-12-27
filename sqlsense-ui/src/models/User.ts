@@ -3,6 +3,8 @@ import mongoose, { Document, Model, Schema } from "mongoose";
 export interface IUser extends Document {
   email: string;
   fullName: string;
+  emailVerified: boolean;
+  phoneNumber?: string;
   passwordHash?: string;
   githubId?: string;
   googleId?: string;
@@ -26,6 +28,16 @@ const UserSchema = new Schema<IUser>(
       required: true,
       trim: true,
       maxlength: 100,
+    },
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    phoneNumber: {
+      type: String,
+      required: false,
+      trim: true,
+      maxlength: 24,
     },
     passwordHash: {
       type: String,

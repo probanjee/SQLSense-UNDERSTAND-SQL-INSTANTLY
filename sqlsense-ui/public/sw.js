@@ -1,5 +1,5 @@
-const CACHE_VERSION = "sqlsense-shell-v2";
-const NO_OFFLINE_CACHE_PATHS = ["/dashboard", "/history", "/sign-in", "/sign-up"];
+const CACHE_VERSION = "sqlsense-shell-v3";
+const NO_OFFLINE_CACHE_PATHS = ["/dashboard", "/history", "/sign-in", "/sign-up", "/account"];
 const PRECACHE_URLS = [
   "/",
   "/examples",

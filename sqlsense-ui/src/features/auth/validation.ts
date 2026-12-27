@@ -14,6 +14,20 @@ const fullNameSchema = z
   .min(2, "Full name must be at least 2 characters.")
   .max(100, "Full name is too long.");
 
+export const phoneNumberSchema = z
+  .string()
+  .trim()
+  .transform(val => val.replace(/[\s().-]/g, ""))
+  .refine(
+    val => val === "" || /^\+?[1-9]\d{6,14}$/.test(val),
+    "Please enter a valid phone number (e.g. +14155552671) or leave blank.",
+  );
+
+const otpCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, "Please enter the 6-digit verification code.");
+
 const newPasswordSchema = z
   .string()
   .min(8, "Password must be at least 8 characters.")
@@ -41,6 +55,45 @@ export const signUpSchema = signUpApiSchema
     message: "Passwords do not match.",
     path: ["confirmPassword"],
   });
+
+export const otpRequestSchema = z.object({
+  email: emailSchema.optional(),
+  purpose: z.enum([
+    "verify_email",
+    "sign_in",
+    "reset_password",
+    "delete_account",
+  ]),
+});
+
+export const otpSignInVerifySchema = z.object({
+  email: emailSchema,
+  code: otpCodeSchema,
+});
+
+export const otpEmailVerifySchema = z.object({
+  code: otpCodeSchema,
+});
+
+export const passwordResetSchema = z.object({
+  email: emailSchema,
+  code: otpCodeSchema,
+  newPassword: newPasswordSchema,
+});
+
+export const accountUpdateSchema = z.object({
+  fullName: fullNameSchema,
+  phoneNumber: phoneNumberSchema.optional().default(""),
+});
+
+export const accountDeleteSchema = z.object({
+  confirmationText: z
+    .string()
+    .trim()
+    .refine(val => val === "DELETE", "Type DELETE to confirm account removal."),
+  otpCode: otpCodeSchema.optional(),
+  password: z.string().max(72).optional(),
+});
 
 export function getFirstValidationMessage(error: z.ZodError): string {
   return error.issues[0]?.message || "Please check the form and try again.";
