@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
 import { LongPressDeleteButton } from "@/components/LongPressDeleteButton";
+import { PasswordInput } from "@/components/PasswordInput";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   accountUpdateSchema,
@@ -335,6 +336,7 @@ export default function AccountPage() {
                       id="account-full-name"
                       type="text"
                       maxLength={100}
+                      placeholder="Abc Xyz"
                       value={fullName}
                       onChange={e => setFullName(e.target.value)}
                       className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] px-3.5 text-[14px] text-[#1f1b16] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
@@ -510,14 +512,13 @@ export default function AccountPage() {
                         >
                           Step 1: Confirm current password (Email OTP disabled)
                         </label>
-                        <input
+                        <PasswordInput
                           id="delete-confirm-password"
-                          type="password"
                           maxLength={72}
                           placeholder="Enter your password"
                           value={deletePassword}
                           onChange={e => setDeletePassword(e.target.value)}
-                          className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] px-3.5 text-[14px] text-[#1f1b16]"
+                          className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] pl-3.5 text-[14px] text-[#1f1b16]"
                         />
                       </div>
                     )

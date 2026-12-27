@@ -5,10 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
+import { PasswordInput } from "@/components/PasswordInput";
 import { useAuth } from "@/features/auth/AuthContext";
 import { OAuthButtons } from "@/features/auth/OAuthButtons";
 import { getOAuthErrorMessage } from "@/features/auth/oauthClient";
 import {
+  checkPasswordRequirements,
   getFirstValidationMessage,
   getSafeAuthErrorMessage,
   passwordResetSchema,
@@ -299,17 +301,16 @@ export default function SignIn() {
                   >
                     Password
                   </label>
-                  <input
+                  <PasswordInput
                     suppressHydrationWarning
                     id="sign-in-password"
                     name="password"
-                    type="password"
                     autoComplete="current-password"
                     maxLength={72}
                     placeholder="Enter password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] px-3.5 text-[14px] text-[#1f1b16] placeholder:text-[#7b7266] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
+                    className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] pl-3.5 text-[14px] text-[#1f1b16] placeholder:text-[#7b7266] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
                     required
                   />
                   <button
@@ -432,15 +433,29 @@ export default function SignIn() {
                   className="h-9 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] px-3 font-mono text-[13px] tracking-widest text-[#1f1b16]"
                   required
                 />
-                <input
-                  type="password"
-                  maxLength={72}
-                  placeholder="New password (8+ chars)"
-                  value={resetNewPassword}
-                  onChange={e => setResetNewPassword(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] px-3 text-[13px] text-[#1f1b16]"
-                  required
-                />
+                <div className="space-y-1.5">
+                  <PasswordInput
+                    autoComplete="new-password"
+                    maxLength={72}
+                    placeholder="Min 8 chars (A-z, 0-9, @#$*)"
+                    value={resetNewPassword}
+                    onChange={e => setResetNewPassword(e.target.value)}
+                    buttonAriaLabel={{
+                      show: "Show new password",
+                      hide: "Hide new password",
+                    }}
+                    className="h-9 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] pl-3 text-[13px] text-[#1f1b16]"
+                    required
+                  />
+                  {resetNewPassword.length > 0 && (
+                    <p className="text-[11px] text-[#5e554a]">
+                      {checkPasswordRequirements(resetNewPassword)
+                        .filter(r => !r.met)
+                        .map(r => r.label)
+                        .join(" · ") || "Strong password requirements met"}
+                    </p>
+                  )}
+                </div>
                 <button
                   type="submit"
                   disabled={loading}

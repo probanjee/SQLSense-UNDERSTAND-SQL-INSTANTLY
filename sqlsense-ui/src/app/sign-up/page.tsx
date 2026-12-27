@@ -3,11 +3,14 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { CheckCircle2, Circle } from "lucide-react";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
+import { PasswordInput } from "@/components/PasswordInput";
 import { useAuth } from "@/features/auth/AuthContext";
 import { OAuthButtons } from "@/features/auth/OAuthButtons";
 import {
+  checkPasswordRequirements,
   getFirstValidationMessage,
   getSafeAuthErrorMessage,
   signUpSchema,
@@ -110,7 +113,7 @@ export default function SignUp() {
                   type="text"
                   autoComplete="name"
                   maxLength={100}
-                  placeholder="Prosun Banerjee"
+                  placeholder="Abc Xyz"
                   value={fullName}
                   onChange={e => setFullName(e.target.value)}
                   className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] px-3.5 text-[14px] text-[#1f1b16] placeholder:text-[#7b7266] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
@@ -147,19 +150,35 @@ export default function SignUp() {
                 >
                   Password
                 </label>
-                <input
+                <PasswordInput
                   suppressHydrationWarning
                   id="sign-up-password"
                   name="password"
-                  type="password"
                   autoComplete="new-password"
                   maxLength={72}
-                  placeholder="At least 8 characters"
+                  placeholder="Min 8 chars (A-z, 0-9, @#$*)"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] px-3.5 text-[14px] text-[#1f1b16] placeholder:text-[#7b7266] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
+                  className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] pl-3.5 text-[14px] text-[#1f1b16] placeholder:text-[#7b7266] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
                   required
                 />
+                <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+                  {checkPasswordRequirements(password).map(rule => (
+                    <li
+                      key={rule.key}
+                      className={`inline-flex items-center gap-1.5 ${
+                        rule.met ? "text-[#15803d] font-medium" : "text-[#7b7266]"
+                      }`}
+                    >
+                      {rule.met ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                      ) : (
+                        <Circle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
+                      )}
+                      <span>{rule.label}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
 
               <div>
@@ -169,17 +188,20 @@ export default function SignUp() {
                 >
                   Confirm password
                 </label>
-                <input
+                <PasswordInput
                   suppressHydrationWarning
                   id="sign-up-confirm-password"
                   name="confirmPassword"
-                  type="password"
                   autoComplete="new-password"
                   maxLength={72}
                   placeholder="Re-enter password"
                   value={confirmPassword}
                   onChange={e => setConfirmPassword(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] px-3.5 text-[14px] text-[#1f1b16] placeholder:text-[#7b7266] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
+                  buttonAriaLabel={{
+                    show: "Show confirm password",
+                    hide: "Hide confirm password",
+                  }}
+                  className="h-10 w-full rounded-lg border border-[rgba(31,27,22,0.16)] bg-[#fdfbf7] pl-3.5 text-[14px] text-[#1f1b16] placeholder:text-[#7b7266] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/25 focus:border-[#1d4ed8]"
                   required
                 />
               </div>

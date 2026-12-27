@@ -28,10 +28,53 @@ const otpCodeSchema = z
   .trim()
   .regex(/^\d{6}$/, "Please enter the 6-digit verification code.");
 
+export const PASSWORD_REQUIREMENTS = [
+  {
+    key: "minLength",
+    label: "At least 8 characters",
+    test: (value: string) => value.length >= 8,
+  },
+  {
+    key: "uppercase",
+    label: "One uppercase letter (A-Z)",
+    test: (value: string) => /[A-Z]/.test(value),
+  },
+  {
+    key: "lowercase",
+    label: "One lowercase letter (a-z)",
+    test: (value: string) => /[a-z]/.test(value),
+  },
+  {
+    key: "number",
+    label: "One number (0-9)",
+    test: (value: string) => /[0-9]/.test(value),
+  },
+  {
+    key: "special",
+    label: "One special character (@, #, $, *, etc.)",
+    test: (value: string) => /[^A-Za-z0-9\s]/.test(value),
+  },
+] as const;
+
+export function checkPasswordRequirements(value: string) {
+  return PASSWORD_REQUIREMENTS.map(rule => ({
+    key: rule.key,
+    label: rule.label,
+    met: rule.test(value),
+  }));
+}
+
 const newPasswordSchema = z
   .string()
   .min(8, "Password must be at least 8 characters.")
-  .max(72, "Password must be 72 characters or fewer.");
+  .max(72, "Password must be 72 characters or fewer.")
+  .regex(/[A-Z]/, "Password must include at least one uppercase letter (A-Z).")
+  .regex(/[a-z]/, "Password must include at least one lowercase letter (a-z).")
+  .regex(/[0-9]/, "Password must include at least one number (0-9).")
+  .regex(
+    /[^A-Za-z0-9\s]/,
+    "Password must include at least one special character (such as @, #, $, *).",
+  );
 
 export const signInSchema = z.object({
   email: emailSchema,
