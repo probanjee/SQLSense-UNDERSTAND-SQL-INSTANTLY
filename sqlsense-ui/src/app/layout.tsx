@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
+import { StartupLoader3D } from "@/components/StartupLoader3D";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/features/auth/AuthContext";
@@ -53,6 +54,7 @@ export default function RootLayout({
       <body className="antialiased">
         <AuthProvider>
           <TooltipProvider>
+            <StartupLoader3D />
             <Toaster />
             {children}
           </TooltipProvider>
