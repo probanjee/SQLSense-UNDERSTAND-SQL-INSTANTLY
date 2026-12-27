@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
-import { getAuthSecret } from "@/lib/auth/session";
-import { connectToDatabase } from "@/lib/db/mongoose";
-import { OtpPurpose, OtpTokenModel } from "@/models/OtpToken";
+import { OtpPurpose, OtpTokenModel } from "../../models/OtpToken";
+import { connectToDatabase } from "../db/mongoose";
+import { getAuthSecret } from "./session";
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;

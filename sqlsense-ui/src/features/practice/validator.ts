@@ -4,8 +4,8 @@ import {
   hasDistinctClause,
   inspectSqlFeatures,
   unwrapSelectAst,
-} from "@/features/sql/astUtils";
-import { parseSql } from "@/features/sql/parser";
+} from "../sql/astUtils";
+import { parseSql } from "../sql/parser";
 import { PracticeQuestion, PracticeValidationResult } from "./types";
 
 function collectAllTableNames(

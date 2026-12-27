@@ -1,10 +1,10 @@
 import nodemailer from "nodemailer";
-import type { OtpPurpose } from "@/models/OtpToken";
+import type { OtpPurpose } from "../../models/OtpToken";
 import {
   buildAccountDeletedEmail,
   buildOtpEmail,
   buildWelcomeEmail,
-} from "@/lib/mail/templates";
+} from "./templates";
 
 /** Error thrown when Gmail SMTP mailer credentials are not configured. */
 export class MailConfigError extends Error {
