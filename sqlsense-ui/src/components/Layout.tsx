@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
+import { InstallAppButton } from "@/components/InstallAppButton";
 import { useAuth } from "@/features/auth/AuthContext";
 
 interface LayoutProps {
@@ -43,7 +44,7 @@ export default function Layout({ children, currentPage }: LayoutProps) {
               height={28}
               unoptimized
               priority
-              className="h-7 w-auto"
+              className="h-6 sm:h-7 w-auto"
             />
           </Link>
 
@@ -56,7 +57,7 @@ export default function Layout({ children, currentPage }: LayoutProps) {
               <Link
                 key={item.path}
                 href={item.path}
-                className={`h-9 px-3.5 inline-flex items-center rounded-lg text-[14px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 ${
+                className={`h-9 px-2.5 lg:px-3.5 inline-flex items-center rounded-lg text-[14px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 ${
                   isActive(item.path)
                     ? "bg-[#efe9df] text-[#1f1b16]"
                     : "text-[#5e554a] hover:text-[#1f1b16] hover:bg-[#efe9df]/60"
@@ -67,48 +68,54 @@ export default function Layout({ children, currentPage }: LayoutProps) {
             ))}
           </nav>
 
-          {/* Auth Actions */}
-          {user ? (
-            <div className="hidden md:flex items-center gap-3">
-              <span className="font-mono text-xs text-[#5e554a] bg-[#efe9df] border border-[rgba(31,27,22,0.08)] px-2.5 py-1.5 rounded-md max-w-[210px] truncate">
-                {user.email || user.fullName}
-              </span>
-              <button
-                type="button"
-                onClick={() => signOut()}
-                className="btn-secondary h-9 px-3.5 text-[14px]"
-              >
-                Sign out
-              </button>
-            </div>
-          ) : (
-            <div className="hidden md:flex items-center gap-2">
-              <Link
-                href="/sign-in"
-                className="h-9 px-3.5 inline-flex items-center text-[14px] font-medium text-[#5e554a] hover:text-[#1f1b16] transition-colors duration-150 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40"
-              >
-                Sign in
-              </Link>
-              <Link href="/sign-up" className="btn-primary h-9 px-4 text-[14px]">
-                Sign up
-              </Link>
-            </div>
-          )}
-
-          {/* Mobile Menu Button */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(prev => !prev)}
-            className="md:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg text-[#5e554a] hover:text-[#1f1b16] hover:bg-[#efe9df]/70 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40"
-            aria-label="Toggle navigation menu"
-            aria-expanded={mobileMenuOpen}
-          >
-            {mobileMenuOpen ? (
-              <X className="w-4 h-4" strokeWidth={1.5} />
+          {/* Desktop Install & Auth Actions */}
+          <div className="hidden md:flex items-center gap-2">
+            <InstallAppButton />
+            {user ? (
+              <>
+                <span className="font-mono text-xs text-[#5e554a] bg-[#efe9df] border border-[rgba(31,27,22,0.08)] px-2.5 py-1.5 rounded-md max-w-[170px] lg:max-w-[210px] truncate">
+                  {user.email || user.fullName}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => signOut()}
+                  className="btn-secondary h-9 px-3.5 text-[14px]"
+                >
+                  Sign out
+                </button>
+              </>
             ) : (
-              <Menu className="w-4 h-4" strokeWidth={1.5} />
+              <>
+                <Link
+                  href="/sign-in"
+                  className="h-9 px-3 inline-flex items-center text-[14px] font-medium text-[#5e554a] hover:text-[#1f1b16] transition-colors duration-150 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40"
+                >
+                  Sign in
+                </Link>
+                <Link href="/sign-up" className="btn-primary h-9 px-3.5 text-[14px]">
+                  Sign up
+                </Link>
+              </>
             )}
-          </button>
+          </div>
+
+          {/* Mobile Install & Menu Actions */}
+          <div className="flex items-center gap-1.5 md:hidden">
+            <InstallAppButton compact />
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(prev => !prev)}
+              className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-[#5e554a] hover:text-[#1f1b16] hover:bg-[#efe9df]/70 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40"
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileMenuOpen}
+            >
+              {mobileMenuOpen ? (
+                <X className="w-4 h-4" strokeWidth={1.5} />
+              ) : (
+                <Menu className="w-4 h-4" strokeWidth={1.5} />
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Mobile Navigation */}
@@ -134,6 +141,7 @@ export default function Layout({ children, currentPage }: LayoutProps) {
               ))}
 
               <div className="mt-3 pt-3 border-t border-[rgba(31,27,22,0.1)] flex flex-col gap-2">
+                <InstallAppButton className="w-full h-10 text-[14px]" />
                 {user ? (
                   <>
                     <span className="px-3 py-1.5 font-mono text-xs text-[#5e554a] break-all">

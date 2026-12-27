@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
@@ -19,10 +19,20 @@ const ibmPlexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#1f1b16",
+};
+
 export const metadata: Metadata = {
   title: "SQLSense — Read SQL queries in plain English",
   description:
     "Parse SELECT queries locally in your browser into plain-English explanations, clause breakdowns, logical execution order, and optimization checks.",
+  applicationName: "SQLSense",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "SQLSense",
+  },
   openGraph: {
     title: "SQLSense — Read SQL queries in plain English",
     description:
