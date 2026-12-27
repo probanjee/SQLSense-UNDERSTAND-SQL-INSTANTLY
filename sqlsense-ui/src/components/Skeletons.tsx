@@ -57,8 +57,8 @@ function CenteredLoaderOverSkeleton({
       </div>
 
       {/* Centered 3D Loading Stage Overlay */}
-      <div className="absolute inset-0 z-10 flex items-center justify-center px-4 bg-[#f7f4ee]/35 backdrop-blur-[1.5px]">
-        <div className="w-full max-w-md shadow-lg rounded-2xl">
+      <div className="absolute inset-0 z-10 flex items-center justify-center px-4 bg-[#f7f4ee]/65 backdrop-blur-xs">
+        <div className="w-full max-w-md">
           <Loading3DStage
             compact
             title={

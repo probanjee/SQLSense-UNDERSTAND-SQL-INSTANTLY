@@ -136,21 +136,12 @@ export function Loading3DStage({
       aria-label={title}
       className={
         compact
-          ? "surface-card p-6 sm:p-8 text-center"
+          ? "p-4 sm:p-6 text-center flex flex-col items-center justify-center"
           : "min-h-[calc(100vh-200px)] flex items-center justify-center py-12 px-4"
       }
     >
-      <div
-        className={
-          compact
-            ? "max-w-md mx-auto flex flex-col items-center"
-            : "surface-card p-8 sm:p-10 max-w-md w-full text-center flex flex-col items-center"
-        }
-      >
-        <div className="relative mb-5 px-8 py-6 rounded-2xl bg-gradient-to-b from-[#f7f4ee] to-[#efe9df] border border-[rgba(31,27,22,0.1)] shadow-inner flex flex-col items-center">
-          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#7b7266] mb-3">
-            &lt; SQLSense 3D Engine /&gt;
-          </span>
+      <div className="max-w-md w-full text-center flex flex-col items-center">
+        <div className="mb-5 flex justify-center">
           <Loader3D size="lg" />
         </div>
 
