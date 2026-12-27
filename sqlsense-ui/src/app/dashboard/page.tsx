@@ -23,6 +23,7 @@ export default function Dashboard() {
   const router = useRouter();
   const [queries, setQueries] = useState<SavedQuery[]>([]);
   const [loading, setLoading] = useState(true);
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -31,26 +32,31 @@ export default function Dashboard() {
   }, [user, authLoading, router]);
 
   useEffect(() => {
-    if (user) {
-      loadQueries();
-    }
-  }, [user]);
+    if (!user) return;
+    let active = true;
 
-  const loadQueries = async () => {
-    setLoading(true);
-    try {
-      const data = await fetchSavedQueries();
-      setQueries(data);
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Failed to load dashboard metrics.";
-      toast.error(message);
-    } finally {
-      setLoading(false);
-    }
-  };
+    fetchSavedQueries()
+      .then(data => {
+        if (!active) return;
+        setQueries(data);
+        setNowMs(Date.now());
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Failed to load dashboard metrics.";
+        toast.error(message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   const totalQueries = queries.length;
 
@@ -130,10 +136,12 @@ export default function Dashboard() {
 
   const getRelativeTimeString = (isoString: string) => {
     const date = new Date(isoString);
-    if (Number.isNaN(date.getTime())) return "N/A";
+    if (Number.isNaN(date.getTime()) || nowMs === null) {
+      return Number.isNaN(date.getTime()) ? "N/A" : date.toISOString().slice(0, 10);
+    }
     const diffSecs = Math.max(
       0,
-      Math.floor((Date.now() - date.getTime()) / 1000),
+      Math.floor((nowMs - date.getTime()) / 1000),
     );
     const diffMins = Math.floor(diffSecs / 60);
     const diffHrs = Math.floor(diffMins / 60);

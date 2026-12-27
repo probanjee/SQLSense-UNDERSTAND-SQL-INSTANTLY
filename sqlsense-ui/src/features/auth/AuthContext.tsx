@@ -58,8 +58,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   useEffect(() => {
-    void refreshSession();
-  }, [refreshSession]);
+    let active = true;
+    fetch("/api/auth/session", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    })
+      .then(async response => {
+        if (!response.ok) return null;
+        const data = (await response.json()) as { user?: AuthUser | null };
+        return data.user ?? null;
+      })
+      .catch(() => null)
+      .then(nextUser => {
+        if (!active) return;
+        setUser(nextUser);
+        setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const signOut = useCallback(async () => {
     setLoading(true);

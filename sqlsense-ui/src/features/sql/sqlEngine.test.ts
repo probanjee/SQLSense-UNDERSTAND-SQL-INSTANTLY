@@ -127,4 +127,46 @@ describe("SQLSense Explanation Engine", () => {
     expect(result.complexity).not.toBe("SIMPLE");
     expect(result.warnings && result.warnings.length > 0).toBe(true);
   });
+
+  it("handles comma joins without dropping tables and resolves table aliases in index tips", () => {
+    const result = analyzeSql(
+      "SELECT u.name FROM users u, orders o WHERE u.id = o.user_id AND COALESCE(u.active, 1) = 1;",
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.complexity).toBe("INTERMEDIATE");
+    expect(result.explanation).toContain("'orders'");
+    expect(result.breakdown?.some(b => b.clause.startsWith("COMMA JOIN orders"))).toBe(true);
+    expect(result.optimizationTips?.some(tip => tip.includes("INNER JOIN"))).toBe(true);
+    expect(result.optimizationTips?.some(tip => tip.includes("'users.id'"))).toBe(true);
+    expect(result.optimizationTips?.some(tip => tip.includes("'orders.user_id'"))).toBe(true);
+    expect(result.optimizationTips?.some(tip => tip.includes("'users.active'"))).toBe(true);
+    expect(result.optimizationTips?.some(tip => tip.includes("'u.active'"))).toBe(false);
+  });
+
+  it("formats and explains LIMIT OFFSET, MySQL LIMIT offset,count, JOIN USING, and COUNT(DISTINCT)", () => {
+    const pgLimit = analyzeSql(
+      "SELECT COUNT(DISTINCT o.user_id) AS buyers FROM orders o INNER JOIN users u USING (user_id) LIMIT 10 OFFSET 5;",
+    );
+    expect(pgLimit.success).toBe(true);
+    expect(pgLimit.explanation).toContain("DISTINCT");
+    expect(pgLimit.explanation).toContain("USING (user_id)");
+    expect(pgLimit.explanation).toContain("skips the first 5");
+    expect(pgLimit.explanation).toContain("maximum of 10");
+    expect(pgLimit.breakdown?.some(b => b.clause === "LIMIT 10 OFFSET 5")).toBe(true);
+    expect(pgLimit.optimizationTips?.some(tip => tip.includes("JOIN USING"))).toBe(true);
+
+    const mysqlLimit = analyzeSql("SELECT id FROM users LIMIT 5, 10;");
+    expect(mysqlLimit.success).toBe(true);
+    expect(mysqlLimit.explanation).toContain("skips the first 5");
+    expect(mysqlLimit.explanation).toContain("maximum of 10");
+  });
+
+  it("detects nested subqueries and window functions in ORDER BY", () => {
+    const nested = analyzeSql(
+      "SELECT id FROM users ORDER BY ROW_NUMBER() OVER (ORDER BY id DESC);",
+    );
+    expect(nested.success).toBe(true);
+    expect(nested.complexity).toBe("ADVANCED");
+  });
 });

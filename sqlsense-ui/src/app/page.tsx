@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, Bookmark, Play, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
@@ -54,11 +54,23 @@ function formatComplexityLabel(level: ComplexityLevel): string {
   return level.charAt(0) + level.slice(1).toLowerCase();
 }
 
-export default function Home() {
-  const [sqlQuery, setSqlQuery] = useState(SAMPLES[0]);
-  const [showExplanation, setShowExplanation] = useState(false);
-  const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+function WorkbenchContent() {
+  const searchParams = useSearchParams();
+  const initialQueryParam = searchParams.get("query");
+  const initialQuery = initialQueryParam || SAMPLES[0];
+
+  const initialResult = useMemo(() => analyzeSql(initialQuery), [initialQuery]);
+
+  const [sqlQuery, setSqlQuery] = useState(initialQuery);
+  const [showExplanation, setShowExplanation] = useState(initialResult.success);
+  const [analysis, setAnalysis] = useState<AnalysisResult | null>(
+    initialResult.success ? initialResult : null,
+  );
+  const [error, setError] = useState<string | null>(
+    initialResult.success
+      ? null
+      : initialResult.error || "Unable to parse this SQL query.",
+  );
   const [saving, setSaving] = useState(false);
   const [sampleIdx, setSampleIdx] = useState(0);
 
@@ -122,23 +134,17 @@ export default function Home() {
   };
 
   useEffect(() => {
+    if (!initialQueryParam) return;
     const params = new URLSearchParams(window.location.search);
-    const queryParam = params.get("query");
-    if (queryParam) {
-      setSqlQuery(queryParam);
-      handleExplain(queryParam);
-      params.delete("query");
-      const nextSearch = params.toString();
-      window.history.replaceState(
-        window.history.state,
-        "",
-        `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}`,
-      );
-      return;
-    }
-    handleExplain();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!params.has("query")) return;
+    params.delete("query");
+    const nextSearch = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}`,
+    );
+  }, [initialQueryParam]);
 
   const visualStages = buildVisualPipeline(analysis);
   const stepCount = visualStages.length;
@@ -440,5 +446,21 @@ export default function Home() {
         </div>
       </section>
     </Layout>
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense
+      fallback={
+        <Layout currentPage="/">
+          <div className="min-h-[calc(100vh-200px)] flex items-center justify-center">
+            <p className="text-[14px] text-[#5e554a]">Loading workbench...</p>
+          </div>
+        </Layout>
+      }
+    >
+      <WorkbenchContent />
+    </Suspense>
   );
 }

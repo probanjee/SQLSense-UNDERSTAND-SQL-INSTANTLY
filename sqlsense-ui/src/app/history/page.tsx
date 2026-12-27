@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Copy, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
@@ -19,23 +19,16 @@ const COMPLEXITY_BADGES: Record<string, string> = {
   ADVANCED: "bg-[#fef2f2] text-[#b91c1c] border-[#b91c1c]/20",
 };
 
-export default function History() {
+function HistoryContent() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [queries, setQueries] = useState<SavedQuery[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
-  const [filterComplexity, setFilterComplexity] = useState("all");
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const compParam = params.get("complexity");
-      if (compParam) {
-        setFilterComplexity(compParam);
-      }
-    }
-  }, []);
+  const [filterComplexity, setFilterComplexity] = useState(
+    () => searchParams.get("complexity") || "all",
+  );
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -44,24 +37,28 @@ export default function History() {
   }, [user, authLoading, router]);
 
   useEffect(() => {
-    if (user) {
-      loadQueries();
-    }
-  }, [user]);
+    if (!user) return;
+    let active = true;
 
-  const loadQueries = async () => {
-    setLoading(true);
-    try {
-      const data = await fetchSavedQueries();
-      setQueries(data);
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Failed to load saved queries.";
-      toast.error(message);
-    } finally {
-      setLoading(false);
-    }
-  };
+    fetchSavedQueries()
+      .then(data => {
+        if (!active) return;
+        setQueries(data);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        const message =
+          err instanceof Error ? err.message : "Failed to load saved queries.";
+        toast.error(message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   const handleDelete = async (id: string) => {
     try {
@@ -233,5 +230,21 @@ export default function History() {
         </div>
       </div>
     </Layout>
+  );
+}
+
+export default function History() {
+  return (
+    <Suspense
+      fallback={
+        <Layout currentPage="/history">
+          <div className="min-h-[calc(100vh-200px)] flex items-center justify-center">
+            <p className="text-[14px] text-[#5e554a]">Loading history...</p>
+          </div>
+        </Layout>
+      }
+    >
+      <HistoryContent />
+    </Suspense>
   );
 }

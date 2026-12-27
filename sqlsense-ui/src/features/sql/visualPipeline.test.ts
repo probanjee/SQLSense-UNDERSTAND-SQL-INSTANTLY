@@ -45,4 +45,17 @@ describe("SQL visual pipeline builder", () => {
     const distinctIdx = stages.findIndex(s => s.kind === "distinct");
     expect(distinctIdx).toBe(selectIdx + 1);
   });
+
+  it("includes comma joins and LIMIT OFFSET stages accurately", () => {
+    const analysis = analyzeSql(
+      "SELECT u.id FROM users u, orders o WHERE u.id = o.user_id LIMIT 10 OFFSET 5;",
+    );
+    const stages = buildVisualPipeline(analysis);
+
+    const joinStage = stages.find(s => s.kind === "join");
+    const limitStage = stages.find(s => s.kind === "limit");
+    expect(joinStage?.joinType).toBe("COMMA");
+    expect(joinStage?.joinTable).toBe("orders");
+    expect(limitStage?.limitValue).toBe("10 OFFSET 5");
+  });
 });
