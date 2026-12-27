@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
+import { DashboardSkeleton } from "@/components/Skeletons";
 import { SqlCodeBlock } from "@/components/SqlCodeBlock";
+import { StatusPageKind, StatusPageView } from "@/components/StatusPageView";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   fetchSavedQueries,
+  QueryApiError,
   SavedQuery,
 } from "@/features/history/historyService";
 
@@ -23,13 +26,10 @@ export default function Dashboard() {
   const router = useRouter();
   const [queries, setQueries] = useState<SavedQuery[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchErrorStatus, setFetchErrorStatus] =
+    useState<StatusPageKind | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [nowMs, setNowMs] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!authLoading && !user) {
-      router.push("/sign-in");
-    }
-  }, [user, authLoading, router]);
 
   useEffect(() => {
     if (!user) return;
@@ -38,11 +38,21 @@ export default function Dashboard() {
     fetchSavedQueries()
       .then(data => {
         if (!active) return;
+        setFetchErrorStatus(null);
         setQueries(data);
         setNowMs(Date.now());
       })
       .catch((err: unknown) => {
         if (!active) return;
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          setFetchErrorStatus("offline");
+        } else if (err instanceof QueryApiError && err.status === 429) {
+          setFetchErrorStatus("rate-limited");
+        } else if (err instanceof QueryApiError && err.status === 403) {
+          setFetchErrorStatus("access-denied");
+        } else {
+          setFetchErrorStatus("500");
+        }
         const message =
           err instanceof Error
             ? err.message
@@ -56,7 +66,13 @@ export default function Dashboard() {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, reloadTick]);
+
+  const handleRetry = useCallback(() => {
+    setLoading(true);
+    setFetchErrorStatus(null);
+    setReloadTick(t => t + 1);
+  }, []);
 
   const totalQueries = queries.length;
 
@@ -152,18 +168,33 @@ export default function Dashboard() {
     return `${diffDays}d ago`;
   };
 
-  if (authLoading) {
+  if (authLoading || (user && loading)) {
     return (
       <Layout currentPage="/dashboard">
-        <div className="min-h-[calc(100vh-200px)] flex items-center justify-center">
-          <p className="text-[14px] text-[#5e554a]">Loading session...</p>
-        </div>
+        <DashboardSkeleton />
       </Layout>
     );
   }
 
   if (!user) {
-    return null;
+    return (
+      <Layout currentPage="/dashboard">
+        <StatusPageView status="auth-required" />
+      </Layout>
+    );
+  }
+
+  if (fetchErrorStatus) {
+    return (
+      <Layout currentPage="/dashboard">
+        <StatusPageView
+          status={fetchErrorStatus}
+          onAction={handleRetry}
+          secondaryLabel="Workbench"
+          secondaryHref="/"
+        />
+      </Layout>
+    );
   }
 
   return (
@@ -236,18 +267,7 @@ export default function Dashboard() {
                     );
                   })
                 ) : (
-                  <div className="surface-card p-10 text-center">
-                    <p className="text-[15px] font-medium text-[#1f1b16]">
-                      {loading
-                        ? "Loading saved queries..."
-                        : "No saved queries yet"}
-                    </p>
-                    <p className="mt-1 text-[14px] text-[#5e554a]">
-                      {loading
-                        ? "Fetching your query history."
-                        : "Explain a query on the workbench and click Save to keep it here."}
-                    </p>
-                  </div>
+                  <StatusPageView status="no-queries" inline />
                 )}
               </div>
             </div>

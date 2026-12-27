@@ -6,10 +6,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, Bookmark, Play, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
+import { WorkbenchSkeleton } from "@/components/Skeletons";
 import { SqlCodeEditor } from "@/components/SqlCodeEditor";
 import { SqlVisualExplainer } from "@/components/SqlVisualExplainer";
+import { StatusPageView } from "@/components/StatusPageView";
 import { useAuth } from "@/features/auth/AuthContext";
-import { saveQuery } from "@/features/history/historyService";
+import { saveQuery, QueryApiError } from "@/features/history/historyService";
 import { analyzeSql } from "@/features/sql/analyzeSql";
 import { AnalysisResult, ComplexityLevel } from "@/features/sql/types";
 import { buildVisualPipeline } from "@/features/sql/visualPipeline";
@@ -125,9 +127,18 @@ function WorkbenchContent() {
       });
       toast.success("Query saved to history.");
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Failed to save query.";
-      toast.error(message);
+      if (err instanceof QueryApiError && err.status === 429) {
+        toast.error("Too many requests. Please wait a moment.", {
+          action: {
+            label: "Details",
+            onClick: () => router.push("/rate-limited"),
+          },
+        });
+      } else {
+        const message =
+          err instanceof Error ? err.message : "Failed to save query.";
+        toast.error(message);
+      }
     } finally {
       setSaving(false);
     }
@@ -190,6 +201,18 @@ function WorkbenchContent() {
                   Browse examples
                 </Link>
               </div>
+
+              {saving && (
+                <div className="mt-6">
+                  <StatusPageView
+                    status="executing"
+                    inline
+                    title="Executing & Saving Query..."
+                    description="Please wait while we store your SQL explanation."
+                    progressPercent={70}
+                  />
+                </div>
+              )}
 
               {showExplanation && analysis?.success && analysis.complexity && (
                 <div className="surface-card p-5 mt-8">
@@ -298,7 +321,7 @@ function WorkbenchContent() {
 
       {/* Visual Explainer, Breakdown, Profile & Optimization Notes */}
       {showExplanation && analysis?.success && analysis.complexity && (
-        <section className="py-12 md:py-16">
+        <section id="analysis-results" className="py-12 md:py-16">
           <div className="container space-y-6">
             <SqlVisualExplainer key={analysis.query} analysis={analysis} />
 
@@ -454,9 +477,7 @@ export default function Home() {
     <Suspense
       fallback={
         <Layout currentPage="/">
-          <div className="min-h-[calc(100vh-200px)] flex items-center justify-center">
-            <p className="text-[14px] text-[#5e554a]">Loading workbench...</p>
-          </div>
+          <WorkbenchSkeleton />
         </Layout>
       }
     >

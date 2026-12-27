@@ -173,3 +173,35 @@ input::-ms-reveal,
 input::-ms-clear {
   display: none;
 }
+
+@keyframes sqlsense-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #ede6da 25%, #f7f3eb 50%, #ede6da 75%);
+  background-size: 200% 100%;
+  animation: sqlsense-shimmer 1.6s ease-in-out infinite;
+}
+
+.skeleton-shimmer-dark {
+  background: linear-gradient(90deg, #272727 25%, #343434 50%, #272727 75%);
+  background-size: 200% 100%;
+  animation: sqlsense-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+    background: #ede6da;
+  }
+  .skeleton-shimmer-dark {
+    animation: none;
+    background: #2b2b2b;
+  }
+}

@@ -20,9 +20,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
+import { PracticeQuestionSkeleton } from "@/components/Skeletons";
 import { SqlCodeBlock } from "@/components/SqlCodeBlock";
 import { SqlCodeEditor } from "@/components/SqlCodeEditor";
 import { SqlVisualExplainer } from "@/components/SqlVisualExplainer";
+import { StatusPageView } from "@/components/StatusPageView";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   loadPracticeProgress,
@@ -359,6 +361,21 @@ function PracticeSolverWorkspace({
           </div>
 
           {/* AST Solution Grading Panel */}
+          {validation && validation.passed && (
+            <StatusPageView
+              status="success"
+              inline
+              title="Query Executed Successfully!"
+              description={validation.message}
+              ctaLabel="View Results"
+              onAction={() =>
+                document
+                  .getElementById("analysis-results")
+                  ?.scrollIntoView({ behavior: "smooth" })
+              }
+            />
+          )}
+
           {validation && (
             <section
               className={`surface-card p-5 space-y-3 border ${
@@ -423,7 +440,7 @@ function PracticeSolverWorkspace({
 
           {/* Live Plain-English Summary + Visual Execution Explainer */}
           {analysis && analysis.success && (
-            <div className="space-y-5">
+            <div id="analysis-results" className="space-y-5">
               <section className="surface-card p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-[16px] font-medium text-[#1f1b16]">
@@ -493,6 +510,14 @@ export default function PracticeQuestionPage() {
     };
   }, [authLoading, user]);
 
+  if (authLoading) {
+    return (
+      <Layout currentPage="/practice">
+        <PracticeQuestionSkeleton />
+      </Layout>
+    );
+  }
+
   return (
     <Layout currentPage="/practice">
       <div className="py-8 md:py-12">
@@ -505,23 +530,13 @@ export default function PracticeQuestionPage() {
             onProgressUpdated={setSolvedIds}
           />
         ) : (
-          <div className="container">
-            <div className="surface-card p-10 text-center space-y-4 max-w-lg mx-auto">
-              <h1 className="text-[22px] font-medium text-[#1f1b16]">
-                Practice question not found
-              </h1>
-              <p className="text-[14px] text-[#5e554a]">
-                Questions are numbered from #1 to #300 across Easy, Intermediate,
-                and Hard tracks.
-              </p>
-              <Link
-                href="/practice"
-                className="btn-primary h-9 px-4 text-[14px]"
-              >
-                Back to Practice Arena
-              </Link>
-            </div>
-          </div>
+          <StatusPageView
+            status="404"
+            title="Practice Question Not Found"
+            description="Questions are numbered from #1 to #300 across Easy, Intermediate, and Hard tracks."
+            ctaLabel="Back to Practice Arena"
+            ctaHref="/practice"
+          />
         )}
       </div>
     </Layout>

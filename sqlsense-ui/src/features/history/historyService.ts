@@ -26,6 +26,16 @@ export function normalizeSavedQuery(
   };
 }
 
+export class QueryApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "QueryApiError";
+    this.status = status;
+  }
+}
+
 export async function fetchSavedQueries(): Promise<SavedQuery[]> {
   const response = await fetch("/api/queries", {
     method: "GET",
@@ -34,7 +44,10 @@ export async function fetchSavedQueries(): Promise<SavedQuery[]> {
   });
 
   if (!response.ok) {
-    throw new Error("Unable to load saved queries. Please try again.");
+    throw new QueryApiError(
+      "Unable to load saved queries. Please try again.",
+      response.status,
+    );
   }
 
   const body = (await response.json()) as {
@@ -67,7 +80,10 @@ export async function saveQuery(payload: {
   });
 
   if (!response.ok) {
-    throw new Error("Unable to save this query. Please try again.");
+    throw new QueryApiError(
+      "Unable to save this query. Please try again.",
+      response.status,
+    );
   }
 
   const body = (await response.json()) as {
@@ -93,6 +109,9 @@ export async function deleteSavedQuery(queryId: string): Promise<void> {
   });
 
   if (!response.ok) {
-    throw new Error("Unable to delete this query. Please try again.");
+    throw new QueryApiError(
+      "Unable to delete this query. Please try again.",
+      response.status,
+    );
   }
 }

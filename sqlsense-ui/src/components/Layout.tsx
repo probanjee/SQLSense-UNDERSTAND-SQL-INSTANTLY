@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
 import { InstallAppButton } from "@/components/InstallAppButton";
+import { NetworkStatusStrip } from "@/components/NetworkStatusStrip";
 import { useAuth } from "@/features/auth/AuthContext";
 
 interface LayoutProps {
@@ -199,6 +200,8 @@ export default function Layout({ children, currentPage }: LayoutProps) {
         )}
       </header>
 
+      <NetworkStatusStrip />
+
       {/* Main Content */}
       <main className="flex-1">{children}</main>
 
@@ -282,6 +285,14 @@ export default function Layout({ children, currentPage }: LayoutProps) {
                     className="hover:text-[#1f1b16] transition-colors duration-150"
                   >
                     Terms
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/status"
+                    className="hover:text-[#1f1b16] transition-colors duration-150"
+                  >
+                    System states
                   </Link>
                 </li>
               </ul>

@@ -15,6 +15,8 @@ import { toast } from "sonner";
 import Layout from "@/components/Layout";
 import { LongPressDeleteButton } from "@/components/LongPressDeleteButton";
 import { PasswordInput } from "@/components/PasswordInput";
+import { AccountSkeleton } from "@/components/Skeletons";
+import { StatusPageKind, StatusPageView } from "@/components/StatusPageView";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   accountUpdateSchema,
@@ -48,6 +50,9 @@ export default function AccountPage() {
 
   const [accountData, setAccountData] = useState<AccountResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fetchErrorStatus, setFetchErrorStatus] =
+    useState<StatusPageKind | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [fullName, setFullName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
@@ -64,12 +69,6 @@ export default function AccountPage() {
   const [deletingAccount, setDeletingAccount] = useState(false);
 
   useEffect(() => {
-    if (!authLoading && !user) {
-      router.push("/sign-in");
-    }
-  }, [user, authLoading, router]);
-
-  useEffect(() => {
     if (!user) return;
     let active = true;
 
@@ -79,17 +78,39 @@ export default function AccountPage() {
       cache: "no-store",
     })
       .then(async res => {
-        if (!res.ok) throw new Error("Unable to load account settings.");
+        if (!res.ok) {
+          const statusKind: StatusPageKind =
+            res.status === 429
+              ? "rate-limited"
+              : res.status === 403
+                ? "access-denied"
+                : "500";
+          throw { statusKind, message: "Unable to load account settings." };
+        }
         return (await res.json()) as AccountResponse;
       })
       .then(data => {
         if (!active) return;
+        setFetchErrorStatus(null);
         setAccountData(data);
         setFullName(data.profile.fullName);
         setPhoneNumber(data.profile.phoneNumber);
       })
       .catch((err: unknown) => {
         if (!active) return;
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          setFetchErrorStatus("offline");
+        } else if (
+          typeof err === "object" &&
+          err !== null &&
+          "statusKind" in err
+        ) {
+          setFetchErrorStatus(
+            (err as { statusKind: StatusPageKind }).statusKind,
+          );
+        } else {
+          setFetchErrorStatus("500");
+        }
         toast.error(
           err instanceof Error
             ? err.message
@@ -103,7 +124,7 @@ export default function AccountPage() {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, reloadTick]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -267,17 +288,38 @@ export default function AccountPage() {
     }
   };
 
-  if (authLoading || (!user && loading)) {
+  if (authLoading || (user && loading)) {
     return (
       <Layout currentPage="/account">
-        <div className="min-h-[calc(100vh-200px)] flex items-center justify-center">
-          <p className="text-[14px] text-[#5e554a]">Loading account...</p>
-        </div>
+        <AccountSkeleton />
       </Layout>
     );
   }
 
-  if (!user) return null;
+  if (!user) {
+    return (
+      <Layout currentPage="/account">
+        <StatusPageView status="auth-required" />
+      </Layout>
+    );
+  }
+
+  if (fetchErrorStatus) {
+    return (
+      <Layout currentPage="/account">
+        <StatusPageView
+          status={fetchErrorStatus}
+          onAction={() => {
+            setLoading(true);
+            setFetchErrorStatus(null);
+            setReloadTick(t => t + 1);
+          }}
+          secondaryLabel="Workbench"
+          secondaryHref="/"
+        />
+      </Layout>
+    );
+  }
 
   const emailOtpEnabled = accountData?.capabilities.emailOtpEnabled ?? false;
   const isVerified = accountData?.profile.emailVerified ?? false;
@@ -309,13 +351,7 @@ export default function AccountPage() {
             </div>
           </div>
 
-          {loading ? (
-            <div className="surface-card p-8 text-center text-[14px] text-[#5e554a]">
-              Loading account profile...
-            </div>
-          ) : (
-            <>
-              {/* Profile & Phone Details */}
+          {/* Profile & Phone Details */}
               <section className="surface-card p-6">
                 <div className="flex items-center gap-2.5 pb-4 mb-5 border-b border-[rgba(31,27,22,0.08)]">
                   <UserIcon className="w-4 h-4 text-[#1d4ed8]" strokeWidth={1.5} />
@@ -550,9 +586,7 @@ export default function AccountPage() {
                   />
                 </div>
               </section>
-            </>
-          )}
-        </div>
+            </div>
       </div>
     </Layout>
   );

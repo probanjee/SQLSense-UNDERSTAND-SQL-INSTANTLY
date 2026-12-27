@@ -1,17 +1,20 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useState, useEffect } from "react";
 import { Copy, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
+import { HistorySkeleton } from "@/components/Skeletons";
 import { SqlCodeBlock } from "@/components/SqlCodeBlock";
+import { StatusPageKind, StatusPageView } from "@/components/StatusPageView";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   deleteSavedQuery,
   fetchSavedQueries,
+  QueryApiError,
   SavedQuery,
 } from "@/features/history/historyService";
+import { useSearchParams } from "next/navigation";
 
 const COMPLEXITY_BADGES: Record<string, string> = {
   SIMPLE: "bg-[#f0fdf4] text-[#15803d] border-[#15803d]/20",
@@ -21,20 +24,16 @@ const COMPLEXITY_BADGES: Record<string, string> = {
 
 function HistoryContent() {
   const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [queries, setQueries] = useState<SavedQuery[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchErrorStatus, setFetchErrorStatus] =
+    useState<StatusPageKind | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterComplexity, setFilterComplexity] = useState(
     () => searchParams.get("complexity") || "all",
   );
-
-  useEffect(() => {
-    if (!authLoading && !user) {
-      router.push("/sign-in");
-    }
-  }, [user, authLoading, router]);
 
   useEffect(() => {
     if (!user) return;
@@ -43,10 +42,20 @@ function HistoryContent() {
     fetchSavedQueries()
       .then(data => {
         if (!active) return;
+        setFetchErrorStatus(null);
         setQueries(data);
       })
       .catch((err: unknown) => {
         if (!active) return;
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          setFetchErrorStatus("offline");
+        } else if (err instanceof QueryApiError && err.status === 429) {
+          setFetchErrorStatus("rate-limited");
+        } else if (err instanceof QueryApiError && err.status === 403) {
+          setFetchErrorStatus("access-denied");
+        } else {
+          setFetchErrorStatus("500");
+        }
         const message =
           err instanceof Error ? err.message : "Failed to load saved queries.";
         toast.error(message);
@@ -58,7 +67,13 @@ function HistoryContent() {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, reloadTick]);
+
+  const handleRetry = useCallback(() => {
+    setLoading(true);
+    setFetchErrorStatus(null);
+    setReloadTick(t => t + 1);
+  }, []);
 
   const handleDelete = async (id: string) => {
     try {
@@ -102,18 +117,33 @@ function HistoryContent() {
     return matchesSearch && matchesComplexity;
   });
 
-  if (authLoading) {
+  if (authLoading || (user && loading)) {
     return (
       <Layout currentPage="/history">
-        <div className="min-h-[calc(100vh-200px)] flex items-center justify-center">
-          <p className="text-[14px] text-[#5e554a]">Loading session...</p>
-        </div>
+        <HistorySkeleton />
       </Layout>
     );
   }
 
   if (!user) {
-    return null;
+    return (
+      <Layout currentPage="/history">
+        <StatusPageView status="auth-required" />
+      </Layout>
+    );
+  }
+
+  if (fetchErrorStatus) {
+    return (
+      <Layout currentPage="/history">
+        <StatusPageView
+          status={fetchErrorStatus}
+          onAction={handleRetry}
+          secondaryLabel="Workbench"
+          secondaryHref="/"
+        />
+      </Layout>
+    );
   }
 
   return (
@@ -214,15 +244,15 @@ function HistoryContent() {
                   </article>
                 );
               })
+            ) : queries.length === 0 ? (
+              <StatusPageView status="no-queries" inline />
             ) : (
-              <div className="surface-card p-12 text-center">
+              <div className="surface-card p-10 text-center">
                 <p className="text-[15px] font-medium text-[#1f1b16]">
-                  {loading ? "Loading queries..." : "No saved queries found"}
+                  No saved queries match your filter
                 </p>
                 <p className="mt-1 text-[14px] text-[#5e554a]">
-                  {loading
-                    ? "Please wait while your saved queries load."
-                    : "Try explaining and saving a query from the workbench."}
+                  Clear your search term or select &ldquo;All complexities&rdquo;.
                 </p>
               </div>
             )}
@@ -238,9 +268,7 @@ export default function History() {
     <Suspense
       fallback={
         <Layout currentPage="/history">
-          <div className="min-h-[calc(100vh-200px)] flex items-center justify-center">
-            <p className="text-[14px] text-[#5e554a]">Loading history...</p>
-          </div>
+          <HistorySkeleton />
         </Layout>
       }
     >

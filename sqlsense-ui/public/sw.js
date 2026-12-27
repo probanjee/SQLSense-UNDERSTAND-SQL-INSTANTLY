@@ -1,15 +1,18 @@
-const CACHE_VERSION = "sqlsense-shell-v3";
+const CACHE_VERSION = "sqlsense-shell-v4";
 const NO_OFFLINE_CACHE_PATHS = ["/dashboard", "/history", "/sign-in", "/sign-up", "/account"];
 const PRECACHE_URLS = [
   "/",
   "/examples",
+  "/practice",
   "/about",
   "/privacy",
   "/terms",
+  "/offline",
   "/manifest.webmanifest",
   "/logo.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
+  "/status/offline.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -45,15 +48,23 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Never cache authenticated API endpoints or auth/private page routes.
-  if (
-    url.pathname.startsWith("/api/") ||
-    NO_OFFLINE_CACHE_PATHS.some((path) => url.pathname.startsWith(path))
-  ) {
+  if (url.pathname.startsWith("/api/")) {
+    return;
+  }
+
+  if (NO_OFFLINE_CACHE_PATHS.some((path) => url.pathname.startsWith(path))) {
+    if (request.mode === "navigate") {
+      event.respondWith(
+        fetch(request).catch(async () => {
+          return (await caches.match("/offline")) || Response.error();
+        }),
+      );
+    }
     return;
   }
 
   // Network-first for HTML navigations so pages stay up to date when online,
-  // falling back to cached shell when offline (client-side SQL analysis still works).
+  // falling back to cached shell or custom offline page when disconnected.
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
@@ -66,7 +77,12 @@ self.addEventListener("fetch", (event) => {
         })
         .catch(async () => {
           const cached = await caches.match(request);
-          return cached || (await caches.match("/")) || Response.error();
+          return (
+            cached ||
+            (await caches.match("/offline")) ||
+            (await caches.match("/")) ||
+            Response.error()
+          );
         }),
     );
     return;

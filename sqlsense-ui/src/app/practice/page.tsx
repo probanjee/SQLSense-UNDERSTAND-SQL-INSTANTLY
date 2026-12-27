@@ -14,6 +14,7 @@ import {
   Trophy,
 } from "lucide-react";
 import Layout from "@/components/Layout";
+import { PracticeHubSkeleton, SkeletonBlock } from "@/components/Skeletons";
 import { useAuth } from "@/features/auth/AuthContext";
 import { loadPracticeProgress } from "@/features/practice/progressService";
 import {
@@ -152,6 +153,14 @@ export default function PracticeHubPage() {
     (solvedIds.length / ALL_PRACTICE_QUESTIONS.length) * 100,
   );
 
+  if (authLoading) {
+    return (
+      <Layout currentPage="/practice">
+        <PracticeHubSkeleton />
+      </Layout>
+    );
+  }
+
   return (
     <Layout currentPage="/practice">
       <div className="py-10 md:py-14">
@@ -182,16 +191,23 @@ export default function PracticeHubPage() {
                   />
                   Overall Progress
                 </span>
-                <span className="font-mono text-[#1f1b16] tabular-nums font-medium">
-                  {progressReady ? solvedIds.length : "—"} / 300 ({overallPercent}
-                  %)
-                </span>
+                {progressReady ? (
+                  <span className="font-mono text-[#1f1b16] tabular-nums font-medium">
+                    {solvedIds.length} / 300 ({overallPercent}%)
+                  </span>
+                ) : (
+                  <SkeletonBlock className="h-4 w-24" />
+                )}
               </div>
               <div className="h-2 w-full rounded-full bg-[#e6dfd3] overflow-hidden">
-                <div
-                  className="h-full bg-[#1d4ed8] transition-all duration-300"
-                  style={{ width: `${overallPercent}%` }}
-                />
+                {progressReady ? (
+                  <div
+                    className="h-full bg-[#1d4ed8] transition-all duration-300"
+                    style={{ width: `${overallPercent}%` }}
+                  />
+                ) : (
+                  <div className="h-full w-full skeleton-shimmer" />
+                )}
               </div>
               <div className="flex items-center justify-between text-[12px] text-[#7b7266]">
                 <span>
